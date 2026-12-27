@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MPI · 中譯英快速上手</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ed;color:#173e39;font:17px/1.7 "PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:1030px;margin:auto;padding:34px 50px}header,section,.row{display:flex;align-items:center;justify-content:space-between;gap:20px}
+header{border-bottom:1px solid #bdccc6;padding-bottom:14px;font-weight:600;letter-spacing:.12em}small{font-size:14px;letter-spacing:.04em;color:#526b65}h1{font:600 40px/1.25 "Songti TC",serif;margin:28px 0 12px}h2{margin:0;font-size:22px}p{margin:6px 0 10px}section{padding:20px 0;border-bottom:1px solid #bdccc6}section>div{flex:1}
+b{color:#a55425}button{border:0;padding:12px 20px;background:#16594e;color:white;border-radius:8px;cursor:pointer;font:600 17px/1.5 inherit;font-family:inherit;font-size:17px;white-space:nowrap}button:hover,button:focus-visible{background:#0d4138;outline:3px solid #e1b484}details{margin:8px 0;color:#45645b}summary{cursor:pointer}textarea{width:100%;height:180px}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:7px 8px;border-bottom:1px solid #d0d9d3}th{color:#42645c;font-weight:500;font-size:15px}footer{margin-top:18px;font-size:15px}.tag{color:#9b572c;font-size:14px}
+@media(max-width:700px){main{padding:20px}section{display:block}h1{font-size:30px}header{font-size:15px}button{margin:5px 0}}
+@media print{body{background:white;font-size:11pt;line-height:1.5}main{padding:0}section{padding:9px 0}h1{font-size:25pt;margin:16px 0 8px}td,th{padding:5px 8px}button,details{display:none}footer{font-size:10pt}@page{size:A4;margin:16mm}}
+</style>
+<main><header><span>MPI　／　中譯英</span><small>Codex 桌面版　·　Windows 和 Mac</small></header>
+<h1>選好文件，說「幫我翻譯」</h1>
+<p>第一次使用，先準備好 Codex 和另行收到的 DeepSeek 金鑰。先用一份可公開的文件試做。</p>
+<section><div><h2><b>01　</b>複製安裝提示詞</h2><p>打開 Codex 的本機專案，貼上提示詞並送出。按需要批准安裝權限。連線檢查會使用兩次 DeepSeek 公開樣本額度。</p>
+<details><summary>查看完整提示詞或手動複製</summary><textarea readonly id="prompt">@PROMPT@</textarea></details></div><button id="setup">複製安裝提示詞</button></section>
+<section><div><h2><b>02　</b>在系統密碼框貼上金鑰</h2><p>金鑰另行傳送，請勿貼進聊天。若系統已存有金鑰，會直接驗證。看到「安裝完成」後，開啟新對話。</p><small>設定失敗時說「請檢查 MPI 安裝，重新開啟金鑰設定」。若下載服務無法連線，請確認網路能開啟 GitHub。</small></div></section>
+<section><div><h2><b>03　</b>選取中文原稿，打字或用聽寫下指令</h2><p>把文件放進專案資料夾，在 Codex 選取或說明檔名。Windows 11 可按 Win + H，Mac 可在「系統設定 → 鍵盤」開啟聽寫。核對文字後送出。</p><p>第一次需要 DeepSeek 時，確認專案範圍。選取的原文、譯文和必要結構可用於分析及審校。同一範圍不用再確認。可隨時說「撤銷本專案 DeepSeek 授權」。</p></div><button id="use">複製「幫我翻譯」</button></section>
+<section><div><h2><b>04　</b>點開回覆中的檔案</h2><p>也可在專案下找「MPI-譯稿 → 本次任務 → output」。保留原稿。若未觸發工具，輸入「$mpi-translate 幫我翻譯這份文件」。</p>
+<table><tr><th>中文原稿</th><th>每份文件的成品</th></tr><tr><td>文章</td><td>英文 Word、中英對照 Word</td></tr><tr><td>課程輔材</td><td>英文 Word、中英對照 Word、審閱清單</td></tr><tr><td>PowerPoint</td><td>英文簡報、同頁中英對照簡報</td></tr><tr><td>XMind</td><td>保留原有分支結構的英文心智圖</td></tr></table></div></section>
+<footer><b>試用版</b>　Windows 實機及完整審校驗收仍待完成。審校未完成時請看缺項，AI 審校稿仍須具名佛法審閱者核准才能定稿。專用連結可轉發，請只交給指定夥伴。</footer></main>
+<script>
+async function copy(b,t){let prev=b.innerText;try{await navigator.clipboard.writeText(t)}catch{let f=document.createElement('textarea');f.value=t;document.body.append(f);f.select();let ok=document.execCommand('copy');f.remove();if(!ok){document.querySelector('details').open=true;return}}b.innerText='已複製 ✓';setTimeout(()=>b.innerText=prev,2500)}
+document.querySelector('#setup').onclick=e=>copy(e.currentTarget,document.querySelector('#prompt').value);
+document.querySelector('#use').onclick=e=>copy(e.currentTarget,'幫我翻譯');
+</script></html>
