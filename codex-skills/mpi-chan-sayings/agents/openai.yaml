@@ -1,0 +1,6 @@
+interface:
+  display_name: "禅语心灯翻译"
+  short_description: "禅语心灯与禅心七言的新译、旧稿复审及图片文案版本核验流程"
+  default_prompt: "请使用 $mpi-chan-sayings 处理本期禅语心灯，按新译或已有译稿复审入口完成所需交付。"
+policy:
+  allow_implicit_invocation: true
