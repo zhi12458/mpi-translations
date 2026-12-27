@@ -1,11 +1,12 @@
 ---
 name: mpi-supporting-material-reader-gate
-description: Default MPI workflow for translating Chinese Buddhist course supporting materials, study guides, reflection questions, practice handouts, and lesson supplements into natural English for small-group discussion. Use automatically for 辅材, 辅助材料, 课程辅材, supporting material, or discussion handout requests. Do not use for articles, books, transcripts, PPT, audio, or video unless the user explicitly chooses this workflow.
+description: Translate Chinese Buddhist lesson supporting materials (辅材), study guides, and discussion handouts into natural English with source and reader gates. Use by default for these genres; articles, books, transcripts, PPT, audio, and video require an explicit choice of this workflow.
 ---
 
 # MPI Supporting Material Reader-Gate Workflow
 
-Workflow identity: `SM-RG 1.0.0`.
+Workflow identity: `SM-RG 1.1.0`.
+Default: automatic source adjudication through draft delivery. Keep independent review and human approval separate.
 
 Default DOCX template profile: `MPI-SM-TPL 1.0.0`.
 
@@ -38,28 +39,33 @@ only; it never changes source authority or review gates.
   numbering hierarchy, and blank-line positions. Do not add facilitation advice
   or explanations absent from the Chinese.
 - Freeze and apply the MPI term map. Search the project termbase before
-  inventing a rendering; unresolved doctrinal terms require evidence or human
-  choice.
-- Use the fixed isolated roles in the workflow reference. If a required model,
-  effort level, fresh session, or isolation condition is unavailable, report
-  `supporting-material reader-gate blocked`; do not substitute silently.
+  inventing a rendering; flag unresolved doctrinal terms for final review without
+  guessing or pausing the rest of the job.
+- Use the isolated roles and runtime checks in the workflow reference. OpenAI
+  model versions are configurable; preserve the independent Pro review role.
+  If a required role, supported effort, fresh session, or isolation condition
+  is unavailable, report `supporting-material reader-gate blocked`.
 - English-only readers receive sanitized English with neutral paragraph IDs
   only. They must not see Chinese, the term map, old drafts, model identity, or
   prior feedback.
-- Reader suggestions never outrank the Chinese. Recheck every accepted change
-  against the source. Spelling, punctuation, and unquestionably meaning-neutral
-  local collocation repairs may be applied directly; changes affecting doctrine,
-  degree, terminology, metaphor, number, tone, omission/addition, or paragraph
-  structure require a concise user decision table before application.
+- Apply workflow sections 4–6 automatically to every review. Correct demonstrable
+  errors, keep wording supported by context, reject unsupported additions, and
+  put genuine ambiguities in the separate reviewer list. Never ask the user to
+  arbitrate individual findings mid-run. Honor external-service consent limits.
 - Final completion requires a full Chinese recheck, bidirectional semantic
-  regression, and two fresh English-only final readers with zero blockers.
+  regression and two fresh English-only final readers with zero blockers.
+  Unresolved blockers permit working drafts plus the review list only.
 - Deliverables remain `AI-reviewed draft` until a named human Buddhist/Dharma
   reviewer approves the exact final hash. AI reader roles are not human
   approval.
 
 ## Output rule
 
-Produce the English deliverable requested by the user, normally a DOCX that
+Unless the user requests a different subset, deliver English DOCX, paragraph-paired
+bilingual DOCX with the identical English, and a separate review list (state
+explicitly if empty). Preserve the source table relationships in the bilingual
+file. If the default template flattens a table, also deliver an English copy
+with that table. Apply the following rules to the main English DOCX, which
 follows the supplied template while removing placeholders and template-only
 content. If no template is supplied, build from
 `assets/supporting-material-template-v1.docx` through the deterministic builder
@@ -70,5 +76,5 @@ do not substitute an unrelated DOCX. Keep internal bilingual,
 receipts, isolation inputs, decisions, QA, rendered pages, and the final
 manifest in an isolated results directory. A comparison with full T1 is
 optional validation evidence, not a routine deliverable. Record both
-`SM-RG 1.0.0` and the active template profile/version/hash in the final
+`SM-RG 1.1.0` and the active template profile/version/hash in the final
 manifest.

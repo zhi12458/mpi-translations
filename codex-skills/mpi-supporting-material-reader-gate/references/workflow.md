@@ -3,7 +3,8 @@
 This reference defines the reproducible MPI route for Buddhist lesson
 supplements intended primarily for discussion in a small group.
 
-Workflow identity: `SM-RG 1.0.0`.
+Workflow identity: `SM-RG 1.1.0`.
+Automatic source adjudication with isolated readers and a separate human review list.
 
 Default DOCX template profile: `MPI-SM-TPL 1.0.0`.
 
@@ -20,17 +21,33 @@ Default DOCX template profile: `MPI-SM-TPL 1.0.0`.
    silently.
 4. Freeze `source.dj`, project metadata, `term-map.yaml`, and SHA-256 values.
    Preserve physical-line and blank-line parity throughout.
-5. Verify access to these exact isolated roles:
-   - GPT-5.6-Sol `high`: translator and source-based adjudicator.
+5. Verify access to these isolated roles:
+   - A runtime-supported OpenAI model: translator and source-based adjudicator.
    - DeepSeek V4 Pro `max`: independent bilingual reviewer and final semantic
      regression reviewer.
-   - GPT-5.6-Terra `high`: English-only general nonfiction editor.
-   - GPT-5.6-Sol `high`, in a session isolated from the translator: English-only
-     Buddhist/Dharma editor.
+   - A runtime-supported OpenAI model: English-only general nonfiction editor.
+   - A runtime-supported OpenAI model, in a session isolated from the
+     translator: English-only Buddhist/Dharma editor.
+
+Use the user's model selection when provided; otherwise select available
+models suited to these roles. Sol/Terra are historical choices, not version
+requirements. Keep two distinct models for the English readers, separate
+sessions, sanitized inputs, and distinct reader briefs. Use only reasoning effort
+levels supported by the selected runtime; do not copy Pro's `max` into an
+OpenAI configuration.
+
+Before model work, record a task-local role map with provider, exact model ID,
+effort, and runtime availability evidence. For every call, bind the actual
+model/effort, session identity, input/output hashes, and role to its receipt.
+Check receipts against that task's role map, not a historical OpenAI version
+allowlist. A missing role, unsupported setting, identity mismatch, reused
+reader session, or contaminated input blocks the affected gate. A model change
+requires a recorded role-map revision and fresh affected review evidence;
+never rewrite old receipts. This preflight does not prove translation quality.
 
 ## 2. Isolated whole-document translation
 
-Start a fresh Sol/high session. Supply only the frozen Chinese, term map,
+Start a fresh translator session. Supply only the frozen Chinese, term map,
 project metadata, and the small-group discussion use case. Do not expose any
 older English draft, bilingual file, comparison, or prior review.
 
@@ -54,8 +71,8 @@ non-empty content unit for:
 
 Every finding must identify the Chinese evidence, English location, severity,
 reason, and proposed local repair. It must not replace the entire draft with an
-untraceable rewrite. Sol/high adjudicates every finding against Chinese, applies
-supported repairs, and separately checks titles, concision, and discussion use.
+untraceable rewrite. The translator adjudicates every finding against Chinese,
+applies supported repairs, and separately checks titles, concision, and discussion use.
 
 ## 4. Initial English-only dual-reader gate
 
@@ -65,9 +82,9 @@ term map, old-draft label, model/provider information, or previous comments.
 
 Run two fresh, mutually isolated readers:
 
-1. Terra/high as a general English nonfiction editor with limited Dharma
+1. The configured general English nonfiction editor with limited Dharma
    background.
-2. Sol/high as an English Buddhist/Dharma editor, isolated from the translator.
+2. The configured English Buddhist/Dharma editor, isolated from the translator.
 
 Both read the text as original English and inspect translation residue,
 collocation, nominalization, repetition, rhythm, teacher voice, terminology
@@ -76,29 +93,39 @@ A blocker is limited to wording that materially harms understanding,
 discussion, naturalness, or Dharma interpretation; personal taste is not a
 blocker.
 
-## 5. Source-based disposition and user decisions
+Readers assess the whole text, including parent headings and neighboring
+questions. Require each blocker to identify the specific harmful reading in
+context. Requests for more background, idiomatic alternatives and speculation
+without a material impact are suggestions, not blockers. Do not coach readers
+toward a pass. Preserve the original verdict and every finding.
 
-The translator compares every reader suggestion with Chinese. Record accepted,
-partly accepted, rejected, and deferred items with reasons.
+## 5. Automatic source adjudication
 
-Apply only meaning-neutral spelling, punctuation, and local collocation repairs
-without a user decision. For any suggestion involving doctrine, degree,
-terminology, metaphor, number, tone, paragraph structure, or suspected
-omission/addition, pause before editing and present one consolidated table with:
+After each review (including regression and both reader rounds), the translator
+checks every finding against the frozen line, heading, neighboring paragraphs,
+quotation boundaries and approved terminology. Apply existing explicit decisions
+within scope. Record ID, original severity, Chinese evidence, current English,
+proposed change, decision, reason and final wording. Group duplicates by meaning
+without losing their IDs. Never interrupt the user to choose between phrasings.
 
-- Chinese evidence;
-- current English;
-- reader suggestion;
-- viable options;
-- fidelity/readability tradeoff;
-- recommended option.
+| Finding | Automatic action |
+| --- | --- |
+| English is ambiguous, inaccurate or unnatural and Chinese settles it | Repair locally. Preserve the speaker, degree, scope, sequence, numbers and format. |
+| A heading or adjacent passage already supplies the context | Retain the wording when clear in context. Restore lost hierarchy if layout caused the problem. |
+| Suggestion imports a teaching, narrows a question, or extends a quotation | Reject the unsupported part with evidence. Preserve any separable, supported repair. |
+| Two materially different readings remain plausible or evidence conflicts | Retain the closest defensible wording, preserve ambiguity, and defer the disputed point to the named human reviewer. Never invent certainty. |
 
-If there are no sensitive items, retain an explicit zero-item record.
+Keep the full audit internal. Produce a separate concise reviewer list in the
+user's language with only unresolved issues, their location, Chinese, current
+English, risk, viable options and recommendation. State zero when empty.
+Do not insert notes into either document. Continue processing all other passages.
+This does not grant permission for external services, replace missing source
+files or excuse missing roles. Never send new material beyond existing consent.
 
 ## 6. Mandatory regression loop
 
-After changes, Sol/high rereads the complete Chinese and complete English; it
-must not inspect changed lines only. Then a fresh Pro/max session performs a
+After changes, the translator rereads the complete Chinese and English, not
+just changed lines. Then a fresh Pro/max session performs a
 full bidirectional semantic regression. Completion requires no unresolved
 critical or major issue, no unauthorized addition, and no omission; negation,
 degree, terminology, numbers, metaphors, tone, questions, and source structure
@@ -106,9 +133,27 @@ must remain supported.
 
 Run two new English-only sessions in the same roles on a newly sanitized final
 English input. They must not see first-round reports or change history. Both
-must report zero blockers. A blocker re-enters the source adjudication, user
-decision when needed, full Chinese recheck, semantic regression, and fresh
-dual-reader final gate.
+must report zero blockers for a clean pass. A final blocker always enters
+section 5. Never change the reader verdict, count a rejection as a pass or
+reroll unchanged English to obtain agreement. If only an unsupported addition
+was requested, retain the original and report the disagreement for adjudication.
+After any English edit invalidate downstream receipts, reread both full texts,
+repeat independent regression and use two new readers on the changed text.
+Preserve previous versions. Stop automatic repair after two additional cycles
+or when no supported fix remains. Move residual blockers to the review list.
+
+Always run document QA and deliver usable drafts for substantive disagreements.
+A remaining blocker, material unresolved question or exhausted loop means
+`working draft — review required`, never complete. Failed technical checks
+must be fixed or reported explicitly. Do not distribute invalid documents.
+
+Use `scripts/reader_gate.py prepare target.dj reader.txt` in a fresh directory
+for each round. Pass readers only the resulting text. Ask for one JSON object
+with input_sha256, blockers and suggestions (arrays of findings, empty if none).
+Save verbatim JSON replies. Run `scripts/reader_gate.py check target.dj reader.txt
+general.json dharma.json` and keep its report. Exit 0 means no reader blockers,
+2 requires adjudication, 1 indicates invalid evidence. This check does not prove
+session isolation, semantic correctness or human approval. Verify these separately.
 
 ## 7. Deterministic and document QA
 
@@ -137,10 +182,10 @@ Retain, at minimum:
 
 - original source, raw extraction, normalization log, `source.dj`, project
   metadata, term map, and hashes;
-- isolated translator input/receipt;
+- task-local role map, availability checks, and isolated translator input/receipt;
 - full bilingual review and adjudication;
 - both initial sanitized reader inputs, isolation checks, and receipts;
-- sensitive-item decision record and user choices;
+- source adjudication log, unresolved review list and any existing user decisions;
 - full Chinese recheck, bidirectional semantic regression, and adjudication;
 - both fresh final reader inputs, isolation checks, and zero-blocker receipts;
 - final `target.dj`, regenerated `bilingual.dj`, deterministic QA, DOCX/a11y
@@ -154,3 +199,10 @@ the deliverable.
 Mark the result `complete` only when all required gates pass and the manifest
 hashes match the delivered files. The status remains `AI-reviewed draft` unless
 a named human Buddhist/Dharma reviewer approves that exact final hash.
+
+The exact response schema is
+`{"input_sha256":"…","blockers":[],"suggestions":[]}`. Each finding should
+include paragraph ID, specific concern and proposed repair. Compare each saved
+reply against the originating session. Identical zero-finding replies are valid
+only from two independently verified sessions. Inspect the sanitized copy for
+unexpected metadata before dispatch.

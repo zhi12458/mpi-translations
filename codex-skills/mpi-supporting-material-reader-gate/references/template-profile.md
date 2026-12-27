@@ -104,9 +104,16 @@ building. The JSON is a presentation map, not an alternate translation.
 
 ## Deterministic commands
 
-Use the bundled workspace Python, not an arbitrary system interpreter.
+Resolve the bundled workspace Python with `load_workspace_dependencies` when
+available, or use an existing Python environment with `python-docx` and `lxml`.
+The following commands run from the skill directory (the parent of this
+`references/` directory); replace `python` with that interpreter's absolute
+path and use absolute input/output paths when results live elsewhere. On a
+fresh checkout, generate the omitted asset first and verify the hash above.
 
 ```bash
+python scripts/create_template_asset.py
+
 python scripts/build_supporting_material_docx.py \
   content-map.json final.docx
 
