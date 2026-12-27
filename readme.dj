@@ -7,15 +7,18 @@
 | `toolkit/skills/` | Hermes Agent skills — loaded via `~/.hermes/config.yaml` `external_dirs`. [Install guide →](toolkit/skills/readme.dj) |
 | `toolkit/terms-database/` | Term database (SQLite) + search CLI (`search.py`). Priority: DoT定稿 > 内部特色词 > 佛教术语 |
 | `translate-files/` | Translation projects: `<topic>/<article>/` with `source.dj`, `target.dj`, `bilingual.dj` |
-| `toolkit/scripts/` | Utility scripts (fish shell): `dj2docx.fish` |
+| `toolkit/scripts/` | Shared Python utilities and fish wrappers for extraction, QA, and typesetting |
+| `codex-skills/` | Project-maintained supporting-material skill; discovered through `.agents/skills/` |
 | `references/` | Reference materials — Typst design notes, Google Docs review journey, formatting guides |
 | `toolkit/` | Git submodule containing skills, scripts, term database, and AGENTS.md |
-| `AGENTS.md` | Stub pointing to `toolkit/AGENTS.md` |
+| `AGENTS.md` | Project routing, quality gates, model policy, and Strategy C runtime requirements |
 
 ## Translation Stages
 
-A translation project moves through the following stages in order. Each stage
-has a clear output and a clear handoff to the next stage.
+The table is a general lifecycle summary. Follow `AGENTS.md` and the selected
+skill for mandatory reviews: ordinary books/articles default to T1-Codex;
+lesson supporting materials use the project SM-RG skill. Model availability
+and a mechanical QA pass do not establish human approval.
 
 | Stage | What happens | Output |
 |---|---|---|
@@ -36,7 +39,10 @@ satisfied, the project moves to **Typeset** and then **Done**.
 
 ## Translating a batch of books
 
-To translate several books at once, run one omp session per book in its own
+The toolkit's legacy herdr recipe can organize sessions, but does not replace
+the selected strategy's isolated reviewers or completion gates. Its `slow`
+alias is local OMP configuration, not proof of a particular reviewer model.
+When using that recipe, run one omp session per book in its own
 herdr pane with the slow model (`omp --model slow --cwd <book dir>`), review
 all of them in parallel, then send each pane an apply pass and gate the batch
 with `check-translation.py` before packaging a zip. The full recipe, the three
