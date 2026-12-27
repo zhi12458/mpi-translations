@@ -1,0 +1,4 @@
+interface:
+  display_name: "MPI 中译日"
+  short_description: "中译日佛法书籍、文章、开示和课程辅材，生成日文与中日对照 Word 及审校记录"
+  default_prompt: "请用 $mpi-translate-ja 将选中的中文讲记翻译成日语，制作阅读版和中日对照版并完成独立审校。"
