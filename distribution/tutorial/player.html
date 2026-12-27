@@ -1,0 +1,70 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"PingFang TC",sans-serif;background:#f6f3ea;color:#163e3b;width:1280px;height:720px;overflow:hidden}
+header{display:flex;align-items:center;gap:20px;margin:0 58px;height:96px;border-bottom:1px solid #c6d4cc;font-weight:600}
+header b{color:#9f5225;font-size:20px;letter-spacing:2px}header span{font-size:31px}header small{margin-left:auto;color:#456561;font-size:18px}
+main{height:490px;display:flex;justify-content:center;align-items:center;gap:45px;overflow:hidden}
+footer{height:134px;background:#123e39;color:#fff;font-size:28px;line-height:1.55;letter-spacing:.025em;padding:14px 72px 18px;display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-wrap}
+#progress{height:6px;background:#e5a060;position:absolute;top:580px;left:0}
+h1{font:600 70px/1.4 "Songti TC",serif;margin:10px 0 20px}h2{font-size:38px;line-height:1.45;margin:0 0 20px}
+p{font-size:25px;line-height:1.6;margin:10px 0}em{font:600 19px/2 "PingFang TC";color:#96522b;letter-spacing:1px}
+.card{width:870px;background:white;padding:32px 44px;border:1px solid #d6dfda;border-radius:20px;box-shadow:0 14px 30px #173d3510}
+.line{display:flex;justify-content:space-between;align-items:center;width:100%;padding:15px 18px;font-size:25px;border-top:1px solid #c8dbd3}
+.on{background:#d7ece2;border-radius:8px;color:#125348;font-weight:600}
+kbd{font:500 27px "PingFang TC";background:white;border:1px solid #cddbd6;border-bottom:4px solid #bfd1c7;border-radius:12px;padding:8px 18px}
+button{display:block;margin:20px 0 0 auto;background:#14574d;color:white;padding:10px 26px;font:24px "PingFang TC";border-radius:50px;border:0}
+.frame{width:1000px;height:402px;overflow:hidden;border:1px solid #b7cdc3;border-radius:14px}
+iframe{width:1000px;height:405px;border:none}img{display:block;max-width:100%}
+#cursor{width:30px;height:30px;background:#d77327aa;border:3px solid white;box-shadow:0 0 0 7px #d7732744;border-radius:100%;position:absolute;display:none}
+.big{font-size:31px;margin-top:18px;min-height:76px}.mono{font:23px/1.75 Menlo;color:#31524e}
+.rail{border-left:5px solid #cb8146;padding:3px 0 3px 38px}
+</style>
+<header><b></b><span></span><small></small></header><main></main><div id="progress"></div><footer></footer><div id="cursor"></div>
+<script>
+const el=s=>document.querySelector(s);
+const card=t=>'<div class="card">'+t+'</div>';
+function list(title,items,n){return card('<h2>'+title+'</h2>'+items.map((x,i)=>'<div class="line '+(i===n?'on':'')+'">'+x+'</div>').join(''))}
+async function show(part,c,i,n,step){
+ let k=c.k, t=c.title;
+ el('header b').innerText=part===1?'MPI   /   安裝教學':'MPI   /   日常使用';
+ el('header span').innerText=t;
+ el('header small').innerText=String(i+1).padStart(2,'0')+'    /    '+n;
+ el('#progress').style.width=100*(i+(step+1)/3)/n+'%';
+ let txt=c.text; let pos=0;
+ if(txt.length>34){let candidates=[...txt.matchAll(/[。？，！]/g)].map(x=>x.index+1).filter(x=>x>txt.length-35&&x<35);pos=candidates.sort((a,b)=>Math.abs(a-txt.length/2)-Math.abs(b-txt.length/2))[0]||Math.ceil(txt.length/2)}
+ el('footer').innerText=pos?txt.slice(0,pos)+'\n'+txt.slice(pos):txt;
+ const titles=part===1?['安裝翻譯工具','準備好第一份文件']:['一句話開始翻譯','確認文件與審校狀態'];
+ let html='';
+ if(k==='hero'||k==='finish')html='<div class="rail"><em>MPI　/　中文譯英文　　'+(part===1?'01':'02')+'</em><h1>'+titles[k==='hero'?0:1]+'</h1><p>'+(part===1?'Codex 桌面版　 ·　Windows 與 macOS':'文章　 ·　課程輔材　 ·　PowerPoint　 ·　XMind')+'</p></div>';
+ if(k==='intro'||k==='copy'||k==='txt')html='<div class="frame"><iframe src="demo.html"></iframe></div>';
+ if(k==='paste'||k==='send')html=card('<em>操作示意　／　Codex 本機對話</em><div class="big">'+(step===0&&k==='paste'?'請在這裡貼上安裝提示詞…':'請在本機安裝 MPI 中譯英工具。<br>自行完成下載、檢查和設定，我只在本機密碼框輸入 DeepSeek 金鑰。<br>⋯⋯（完整內容請用指南複製）')+'</div><button>送出 ↑</button>')+'<div><p>Windows</p><kbd>Ctrl + V</kbd><p style="margin-top:32px">Mac</p><kbd>⌘ + V</kbd></div>';
+ if(k==='wait')html=list('首次安裝',['下載並核對專用安裝檔','檢查本機工具與 OMP','取得 MPI 翻譯流程與術語庫'],step);
+ if(k==='vault')html='<div><em>macOS 系統密碼框　／　示範資料</em><img style="margin:24px 0;width:710px" src="dialog.png"></div><div><h2>只貼在密碼框</h2><p>確認金鑰來自提供者</p><p>不要貼入聊天</p></div>';
+ if(k==='check')html=card('<em>Mac 測試結果　／　公開樣本</em><h2>檢查審校服務</h2><div class="line on">DeepSeek V4 Flash <span>high　✓</span></div><div class="line '+(step>0?'on':'')+'">DeepSeek V4 Pro <span>max　✓</span></div><p class="mono">OMP 19.8.2　 /　19.8.10</p>');
+ if(k==='choose')html=list('練習資料夾',['正念文章.docx <span>文章</span>','正念學習.docx <span>課程輔材</span>','正念簡報.pptx <span>簡報</span>','正念導圖.xmind <span>心智圖</span>'],step===0?-1:0);
+ if(k==='type'||k==='voice'){
+ let phrase=k==='type'?'幫我翻譯「正念文章.docx」。':'幫我翻譯這份輔材。';
+ html=card('<em>操作示意　／　'+(k==='type'?'文字輸入':'語音聽寫')+'</em><div class="big">'+phrase.slice(0,Math.ceil(phrase.length*(step+1)/3))+'▏</div><button>送出 ↑</button>')+(k==='voice'?'<div><p>Windows 11</p><kbd>Win + H</kbd><p style="margin-top:30px">Mac</p><kbd>鍵盤 → 聽寫</kbd></div>':'');
+ }
+ if(k==='consent')html=card('<em>授權範例　／　僅限目前專案</em><h2>允許 DeepSeek 分析與審校嗎？</h2><p>專案　　正念練習</p><p>範圍　　你選取的原文、譯文和必要結構</p><p>費用　　使用你的 DeepSeek API 額度</p><div class="line '+(step>0?'on':'')+'">同意本專案　　／　　暫不同意</div>');
+ if(k==='word'||k==='handout'||k==='ppt'){
+ let src=k==='word'?'article.png':k==='handout'?'handout.png':'slides.png';
+ html='<div style="max-width:1130px"><em>實際格式測試檔　／　'+(k==='ppt'?'中英對照版.pptx':'中英對照版.docx')+'</em><div style="background:white;margin-top:12px;overflow:hidden;width:'+(k==='ppt'?'1120':'930')+'px;height:'+(k==='ppt'?'315':'365')+'px"><img style="width:100%;transform:translateY('+(k==='handout'?-45-step*100:k==='word'?-65:0)+'px)" src="'+src+'"></div></div>';
+ }
+ if(k==='map')html=card('<em>XMind　／　樣本節點文字</em><h2>英文版.xmind</h2><div class="line '+(step===0?'on':'')+'">正念练习 <span>Mindfulness Practice</span></div><div class="line '+(step>0?'on':'')+'">↳　Mindfulness helps us observe body and mind as they are.</div><p>在 XMind 開啟檔案，逐一檢查分支。</p>');
+ if(k==='folder')html=list('專案資料夾',['MPI-譯稿','　↳　本次任務','　　　↳　output','　　　　　英文版.docx　　中英對照版.docx'],step===2?3:step);
+ el('main').innerHTML=html;
+ let dot=el('#cursor');dot.style.display='none';
+ const frame=el('iframe');
+ if(frame){
+ await new Promise(r=>frame.onload=r);
+ let doc=frame.contentDocument,btn=doc.querySelector('#setup');
+ if(k==='txt'){doc.querySelector('details').open=true;frame.contentWindow.scrollTo(0,190);if(step>0)doc.querySelector('textarea').select()}
+ if(k==='copy'){
+ let box=btn.getBoundingClientRect(),o=frame.getBoundingClientRect();dot.style.display='block';dot.style.left=(o.left+box.left+100-step*15)+'px';dot.style.top=(o.top+box.top+45-step*11)+'px';
+ if(step===2){btn.focus();btn.click();await new Promise(r=>setTimeout(r,130))}
+ }
+ }
+ await Promise.all([...document.images].map(img=>img.decode()));await document.fonts.ready;
+}
+</script></html>
