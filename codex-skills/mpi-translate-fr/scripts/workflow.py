@@ -1,0 +1,85 @@
+"""Local MPI Chinese-to-French tools. No remote calls, model emulation or release."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from comparison_fr import calibrate, pairs
+from feedback_fr import feedback
+from review_fr import ROLES, audit, bind, packet, record, with_back
+from source_fr import analysis_units, digest, freeze, frozen, index, read
+from word_fr import export_docs, verify_docs
+
+
+def main():
+    parser = argparse.ArgumentParser(description="中译法本地准备和工作稿核对")
+    sub = parser.add_subparsers(dest="command", required=True)
+    for command, names in {
+        "pairs": "manifest", "calibrate": "manifest",
+        "index": "original", "freeze": "original blocks job", "analysis": "job",
+        "bind": "job version translation", "packet": "job role directory",
+        "record": "job directory identity", "audit": "job", "export": "job version back folder",
+        "verify": "job version back folder",
+        "feedback": "job version recheck back general informed comparison",
+    }.items():
+        p = sub.add_parser(command)
+        for key in names.split():
+            if key == "role":
+                p.add_argument("role", choices=ROLES)
+            else:
+                p.add_argument(key, type=str if key == "version" else Path)
+        if command == "feedback":
+            p.add_argument("--decisions", type=Path, help="核对本版回译及读者反馈的逐项裁定")
+        if command == "freeze":
+            p.add_argument("--transcription", help="仅用于已逐块核对的转录，记录依据与范围")
+        if command in ("packet", "record", "audit"):
+            p.add_argument("--version", help="绑定在工作目录下的版本目录名")
+        if command == "audit":
+            p.add_argument("directories", type=Path, nargs="+")
+            p.add_argument("--require-all", action="store_true", help="检查同版演练九个角色是否齐全")
+    a = parser.parse_args()
+    if getattr(a, "version", None) is not None and (
+            Path(a.version).name != a.version or a.version in ("", ".", "..")):
+        parser.error("版本名应为单层目录名")
+    try:
+        match a.command:
+            case "pairs":
+                result = pairs(read(a.manifest))
+            case "calibrate":
+                result = calibrate(read(a.manifest))
+            case "index":
+                result = index(a.original)
+            case "freeze":
+                result = {"source_sha256": freeze(a.original, read(a.blocks), a.job, transcription=a.transcription)}
+            case "analysis":
+                notes = read(a.job / "analysis.json")
+                analysis_units(frozen(a.job), notes)
+                result = {"analysis_sha256": digest(notes),
+                          "focus_units": [u["id"] for u in notes["units"] if "focus" in u]}
+            case "bind":
+                result = {"target_sha256": bind(a.job, a.version, read(a.translation))}
+            case "packet":
+                packet(a.job, a.role, a.directory, a.version)
+                result = {"visible_only": str(a.directory / "input.json")}
+            case "record":
+                record(a.job, a.directory, read(a.identity), a.version)
+                result = {"receipt": str(a.directory / "receipt.json")}
+            case "audit":
+                result = audit(a.job, a.directories, a.version, require_all=a.require_all)
+            case "feedback":
+                result = feedback(a.job, a.version, [a.recheck, a.back, a.general, a.informed],
+                                  read(a.comparison), read(a.decisions) if a.decisions else None)
+            case "export" | "verify":
+                rows, target, sample = with_back(a.job, a.version, a.back)
+                action = export_docs if a.command == "export" else verify_docs
+                action(a.folder, rows, target, sample=sample)
+                result = {"target_sha256": target, "paragraphs": len(rows),
+                          "status": "模拟样例" if sample else "工作稿，尚需核实全部审校与签核"}
+    except (KeyError, TypeError, AttributeError, ValueError, OSError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

@@ -33,6 +33,7 @@ or evidence silently.
 
 | Material | Route |
 | --- | --- |
+| Chinese-to-French translation or revision (中譯法／中译法) | For books, articles and ordinary documents, use the [project French skill](codex-skills/mpi-translate-fr/SKILL.md) before the English material routes. For explicit French requests involving slides, mind maps, course handouts or other special formats, explain the scope and keep the requested language. Do not fall back to an English route. |
 | Chinese-to-Japanese translation or revision (中譯日／中译日) | Route explicit Japanese requests for books, articles, Dharma talks and lesson handouts to the [project Japanese skill](codex-skills/mpi-translate-ja/SKILL.md) before the English material routes. For other Japanese material use the [Japanese translation workflow](references/workflows/chinese-to-japanese.md), with the appropriate preservation and visual checks for slides and mind maps. |
 | Ordinary Chinese-to-English Buddhist books, articles, and documents | Installed `mpi-strategy-t1-codex`, including source-bound semantic segmentation and its new-translation or post-edit entry. |
 | Lesson supporting materials, study guides, reflection questions, practice/discussion handouts (`辅材`) | [Project supporting-material skill](codex-skills/mpi-supporting-material-reader-gate/SKILL.md). Do not generalize this route to articles, books, transcripts, PPT, audio, or video. |

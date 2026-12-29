@@ -1,0 +1,4 @@
+interface:
+  display_name: "MPI 中译法"
+  short_description: "中译法书籍、文章和普通文档，按法语流程 C 独立译审，交付三稿及报告"
+  default_prompt: "请使用 $mpi-translate-fr 按法语流程 C 翻译这份中文书稿，独立润色、审校和全文盲回译，准备中法对照、回译、法语清稿及审校报告。"
