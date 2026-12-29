@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from comparison_fr import calibrate, pairs
+from comparison_fr import calibrate, pairs, polish_changes, reader_panel
 
 
 def row(key="A01", **kwargs):
@@ -64,3 +64,44 @@ class ComparisonTest(unittest.TestCase):
                 calibrate(dict(rows=[row(**change)], pending=[]))
         out = calibrate(dict(rows=[row(scores=[[None, None]] * 2)], pending=[]))
         self.assertIsNone(out["paired_scores"]["a"]["mean"])
+
+
+class RevisionTest(unittest.TestCase):
+    def setUp(self):
+        self.a = dict(source_sha256="s", basis_sha256="b", rows=[dict(id="P001", zh="或", fr="va")])
+        self.b = {**self.a, "rows": [dict(id="P001", zh="或", fr="peut")]}
+        self.note = dict(id="P001", zh="或", before="va", after="peut", gain="语气", scope="可能", verdict="保留修改")
+        self.panel = [dict(session=str(i), order=list(o), scores={v: [5]*5 for v in o},
+                           full=dict(a=1, b=2, c=2), body=dict(a=1, b=1, c=1))
+                      for i, o in enumerate(("abc", "bca", "cab"))]
+
+    def test_changed_only(self):
+        self.assertEqual(polish_changes(self.a, self.a, [])["changed"], [])
+        self.assertEqual(polish_changes(self.a, self.b, [self.note])["pending"], [])
+        self.note["verdict"] = "待核"
+        self.assertEqual(polish_changes(self.a, self.b, [self.note])["pending"], ["P001"])
+
+    def test_missing_and_wrong_evidence(self):
+        for notes in ([], [self.note]*2, [{**self.note, "after": "x"}], [{**self.note, "scope": ""}]):
+            with self.assertRaises(ValueError):
+                polish_changes(self.a, self.b, notes)
+
+    def test_ceiling_preserves_votes(self):
+        result = reader_panel(self.panel)
+        self.assertEqual(result["totals"]["a"], [25]*3)
+        self.assertEqual(result["pairs"][0]["body"], {"tie": 3})
+        self.assertEqual(result["pairs"][0]["full"], {"a": 3})
+        self.assertEqual(len(result["review"]), 5)
+
+    def test_bad_panel(self):
+        for patch in (dict(order=list("bac")), dict(session="1"), dict(body={}),
+                      dict(scores=dict.fromkeys("abc", [True]*5))):
+            with self.assertRaises(ValueError):
+                reader_panel([{**self.panel[0], **patch}, *self.panel[1:]])
+
+    def test_reviewer_sensitivity(self):
+        self.panel[0]["scores"]["a"][0] = 1
+        self.panel[1]["scores"]["b"][0] = 3
+        out = reader_panel(self.panel)
+        self.assertEqual(out["pairs"][0]["leave_one_out"], [1, -2, -1])
+        self.assertTrue(any("方向相反" in flag for flag in out["review"]))

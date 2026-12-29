@@ -5,7 +5,7 @@ import argparse
 import json
 from pathlib import Path
 
-from comparison_fr import calibrate, pairs
+from comparison_fr import calibrate, pairs, polish_changes, reader_panel
 from feedback_fr import feedback
 from review_fr import ROLES, audit, bind, packet, record, with_back
 from source_fr import analysis_units, digest, freeze, frozen, index, read
@@ -16,6 +16,7 @@ def main():
     parser = argparse.ArgumentParser(description="中译法本地准备和工作稿核对")
     sub = parser.add_subparsers(dest="command", required=True)
     for command, names in {
+        "polish-check": "draft polished notes", "reader-panel": "manifest",
         "pairs": "manifest", "calibrate": "manifest",
         "index": "original", "freeze": "original blocks job", "analysis": "job",
         "bind": "job version translation", "packet": "job role directory",
@@ -44,6 +45,10 @@ def main():
         parser.error("版本名应为单层目录名")
     try:
         match a.command:
+            case "polish-check":
+                result = polish_changes(read(a.draft), read(a.polished), read(a.notes))
+            case "reader-panel":
+                result = reader_panel(read(a.manifest))
             case "pairs":
                 result = pairs(read(a.manifest))
             case "calibrate":

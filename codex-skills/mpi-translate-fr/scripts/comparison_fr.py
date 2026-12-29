@@ -150,3 +150,84 @@ def calibrate(data):
     return {"count": len(rows), "input_sha256": digest(data),
             "individual_scores": distribution(individual), "paired_scores": distribution(totals),
             "preferences": counts, "human_review": dict(reasons)}
+
+
+def polish_changes(draft, polished, notes):
+    """Check coverage and citations, leaving semantic judgment to the reviewer."""
+    if any(draft[k] != polished[k] for k in ("source_sha256", "basis_sha256")):
+        raise ValueError("润色前后原文或术语依据不同")
+    changed = {}
+    for a, b in zip(draft["rows"], polished["rows"], strict=True):
+        if (a["id"], a["zh"]) != (b["id"], b["zh"]):
+            raise ValueError("原段无法对齐")
+        if a["fr"] != b["fr"]:
+            changed[a["id"]] = (a, b)
+    entries = _rows(notes) if notes != [] else {}
+    if entries.keys() != changed.keys():
+        raise ValueError(f"改动说明与实际段落不符 {sorted(entries.keys() ^ changed.keys())}")
+    pending = []
+    for key, note in entries.items():
+        a, b = changed[key]
+        for field, text in (("zh", a["zh"]), ("before", a["fr"]), ("after", b["fr"])):
+            if not present(note[field]) or note[field] not in text:
+                raise ValueError(f"{key} 缺少原句证据 {field}")
+        if not present(note["gain"]) or not present(note["scope"]):
+            raise ValueError(f"{key} 缺少收益或范围依据")
+        if note["verdict"] not in ("保留修改", "恢复原译", "待核"):
+            raise ValueError(f"{key} 取舍未知")
+        if note["verdict"] != "保留修改":
+            pending.append(key)
+    return {"changed": list(changed), "pending": pending,
+            "input_sha256": digest([draft, polished, notes])}
+
+
+def reader_panel(ballots):
+    """One article and audience, decoded into the same three version names."""
+    if not isinstance(ballots, list) or len(ballots) != 3:
+        raise ValueError("每篇每类读者须三轮")
+    versions = ballots[0]["order"]
+    if (not isinstance(versions, list) or len(versions) != 3 or not all(map(present, versions))
+            or len(set(versions)) != 3 or "tie" in versions):
+        raise ValueError("须三种不同版本")
+    sessions, totals, flags = set(), defaultdict(list), []
+    for ballot in ballots:
+        sid, order = ballot["session"], ballot["order"]
+        if not present(sid) or sid != sid.strip() or sid in sessions:
+            raise ValueError("缺少独立会话")
+        sessions.add(sid)
+        if not isinstance(order, list) or len(order) != 3 or set(order) != set(versions):
+            raise ValueError("版本不齐")
+        for field in ("scores", "full", "body"):
+            if not isinstance(ballot[field], dict) or set(ballot[field]) != set(versions):
+                raise ValueError(f"{field} 错码或缺票")
+        for v in versions:
+            scores = ballot["scores"][v]
+            if not isinstance(scores, list) or len(scores) != 5 or any(
+                    type(s) is not int or not 1 <= s <= 5 for s in scores):
+                raise ValueError("五项须各为 1 至 5 分")
+            totals[v].append(sum(scores))
+        for field in ("full", "body"):
+            ranks = ballot[field].values()
+            if any(type(i) is not int or not 1 <= i <= 3 for i in ranks) or min(ranks) != 1:
+                raise ValueError("名次无效")
+    if any(len(set(column)) != 3 for column in zip(*(b["order"] for b in ballots))):
+        raise ValueError("三轮须轮换位置")
+    for v, scores in totals.items():
+        if scores.count(25) >= 2:
+            flags.append(f"{v} 多轮满分，复查最费力处")
+    pairs_out = []
+    for a, b in combinations(versions, 2):
+        row = {"versions": [a, b]}
+        for field in ("full", "body"):
+            votes = Counter("tie" if t[field][a] == t[field][b] else
+                            min((a, b), key=t[field].get) for t in ballots)
+            row[field] = dict(votes)
+        gaps = [x-y for x, y in zip(totals[a], totals[b])]
+        if min(gaps) < 0 < max(gaps):
+            flags.append(f"{a} / {b} 不同评审的分差方向相反")
+        row["mean_gap"] = round(sum(gaps)/3, 2)
+        row["leave_one_out"] = [(sum(gaps)-g)/2 for g in gaps]
+        if any(g == 0 and t["full"][a] != t["full"][b] for g, t in zip(gaps, ballots)):
+            flags.append(f"{a} / {b} 同分仍有偏好")
+        pairs_out.append(row)
+    return {"totals": totals, "pairs": pairs_out, "review": flags, "input_sha256": digest(ballots)}
