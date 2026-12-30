@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from io import BytesIO
 from math import ceil
 from pathlib import Path
@@ -60,7 +61,7 @@ def _style(doc, name, size=12, *, bold=False, color="111111", before=0, indent=0
     for key in list(fonts.attrib):
         if "theme" in key.lower():
             del fonts.attrib[key]
-    fonts.set(qn("w:eastAsia"), "Songti SC")
+    fonts.set(qn("w:eastAsia"), "SimSun" if sys.platform == "win32" else "Songti SC")
     fmt = style.paragraph_format
     fmt.line_spacing, fmt.space_before, fmt.space_after = 1.1, Pt(before), Pt(6)
     fmt.left_indent = Pt(indent)

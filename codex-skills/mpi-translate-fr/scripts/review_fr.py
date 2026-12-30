@@ -39,7 +39,8 @@ def version_data(job, version):
     rows = align(source, read(job / "analysis.json"), state["translation"])
     if (digest(state) != fingerprint or source["source_sha256"] != state["source_sha256"]
             or digest(basis) != state["basis_sha256"] or rows != state["rows"]
-            or make_scope(rows, applicability=basis.get("applicability")) != state["scope"]):
+            or make_scope(rows, applicability=basis.get("applicability"),
+                          prior_scope=state["scope"]["scope_sha256"]) != state["scope"]):
         raise ValueError("受审版本或其依据已被替换，请重新定版")
     return {**state, "version_sha256": fingerprint}
 
@@ -166,8 +167,13 @@ def audit(job, directories, version=None, *, require_all=False):
         receipts.append(record)
     if require_all:
         missing = sorted(set(ROLES) - {r["role"] for r in receipts})
-        if read(job / "basis.json").get("split_review") and not any(r["role"] == "semantic" for r in receipts):
-            missing.append("semantic")
+        basis = read(job / "basis.json")
+        roles = [r["role"] for r in receipts]
+        if basis.get("split_review"):
+            if "semantic" not in roles:
+                missing.append("semantic")
+        elif basis.get("paired_review") and roles.count("recheck") < 2:
+            missing.append("第二份 recheck")
         if missing:
             raise ValueError("缺少角色记录 " + "、".join(missing))
         if len({r["identity"]["mode"] for r in receipts}) != 1:

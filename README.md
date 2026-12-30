@@ -1,0 +1,111 @@
+# MPI 翻译技能与术语库
+
+[安装法语技能](#法语一键安装) · [日常提示词](#日常提示词) · [全部技能](#技能索引) · [术语库与标准](#术语库与标准) · [授权范围](#授权范围)
+
+**中译法支持 Windows 和 macOS。** 已登录 Codex 的用户可以直接复制下方提示词。下载公开资料无需 GitHub 账号。法语流程 C 使用 Codex，无需 DeepSeek 密钥，默认不向 MITRA 发送材料。
+
+## 法语一键安装
+
+打开 Codex，新建对话，复制这段话。更新版本时使用同一段话。
+
+```text
+请帮我安装或更新 MPI 中文译法语技能。
+请读取 https://raw.githubusercontent.com/zhi12458/mpi-translations/main/README.md 的“法语一键安装”，
+按其中“供 Codex 执行”的步骤，自动识别 Windows 或 Mac，准备依赖，校验并运行安装器。
+安装 mpi-translate-fr、V2 标准和 V3 术语库，保留已有配置及其他技能。
+请直接完成操作，只在系统需要授权时提醒我。
+用模拟短文生成三份 Word 样稿，检查中文、法文排版和独立会话能力。
+告诉我样稿位置、通过的检查和未验证项。不要拿私人稿件做测试。
+```
+
+**供 Codex 执行**
+
+1. 检查 Git 和 Python 3.12（含 venv、pip）。优先用现有工具或 Codex 自带解释器，缺少时用官方来源或系统包管理器补齐，不替换系统默认 Python。使用能运行本地命令的 Codex 客户端。
+2. 在全新临时目录用 HTTPS 按原始字节下载 [install_fr.py](https://raw.githubusercontent.com/zhi12458/mpi-translations/main/install_fr.py)，核对 SHA-256 为 `e1499d518497d47a93b55e74be81604c3eac3ef285eff9561f7432aef5da75ec`。不符则停止，刷新主分支说明核实版本。用 Python 3.12 运行 `-X utf8 -B install_fr.py`。安装器会从公开主分支稀疏下载法语目录，校验两份资料，建立虚拟环境，运行回归测试及离线演练。无需子模块，无需克隆书稿和译稿。
+3. 从输出定位“交付样例”。用可用的 Word 或 LibreOffice 渲染三稿，逐页核对中文、法语重音、页眉、分页和编号。缺字按[字体检查](codex-skills/mpi-translate-fr/references/word.md)处理。无渲染器时先尝试 Codex 自带工具，仍不可用须明确报告。核对会话是否支持不继承历史的独立角色，不能把 CLI 参数探测当成真实译审通过。
+4. 告知用户新开对话使用 `$mpi-translate-fr`。若暂未发现，重启 Codex 后查看用户目录下的 `.agents/skills/mpi-translate-fr/SKILL.md`。与另一来源的同名技能冲突时保留原件，并报告位置。
+
+程序和样稿位于用户目录的 `.mpi-fr`。同版重装复用环境并生成新样稿。升级先验证再切换入口，失败保留原入口。旧版目录保留，必要时可用已核实旧版的 `entry.md` 恢复本安装器管理的入口。私人文件和译审记录请放在自己的工作目录。
+
+## 日常提示词
+
+上传中文原稿，按需注明读者和用途。普通书籍、文章和文档可以直接用下面的短口令。
+
+```text
+请用 $mpi-translate-fr 按完整法语流程 C 翻译附件，完成全部译审和读者复核，交付三稿及审校报告。
+```
+
+### 新译
+
+```text
+请使用 $mpi-translate-fr 将附件翻译成法语。
+按最新法语流程 C、V2 审校标准和 V3 中法术语库，完成独立初译、润色、
+双语审校、双人独立复审、全文盲回译、普通法语读者和佛法读者复核。
+保持法义准确、导师语气自然，法语简洁流畅。
+自动完成修订和复核，交付中法对照稿.docx、独立回译稿.docx、法语清稿.docx、
+中文审校报告及待人工确认事项。
+```
+
+### 审校已有译文
+
+同时上传中文原稿和法语旧译。
+
+```text
+请使用 $mpi-translate-fr 对照中文原文，全面审校并修订附件中的已有法语译稿。
+保留原译，按 V2 标准及 V3 术语库逐段检查错译、漏译、增译、法义偏差、
+术语及法语母语表达。完成双人独立复审、全文盲回译和两类读者复核。
+列出重要修改前后对照及理由，交付三份 Word 稿和中文审校报告。
+```
+
+### 验收样例
+
+离线演练《窗边听雨》只验证程序。若要验证真实会话，可用上面的新译提示词搭配以下公开短文，实际译审会使用 Codex 额度。
+
+> **听完再说**
+>
+> 朋友说起烦心事时，我们不必急着给建议。
+>
+> 先听他说完，再问问他是否想听我们的看法。
+
+核对“不必急着”和禁止给建议的区别，以及“先听完、再询问”的次序。盲回译仅接收法文，两类读者只看法文与受众说明。详见[各角色任务和证据](codex-skills/mpi-translate-fr/references/local.md)。缺少真实独立会话或证据时只交工作稿并列出缺项。完成 AI 检查后仍标为 **AI-reviewed draft**，具名佛法审校人核准精确法文版本后方可标为人工审定。
+
+## 技能索引
+
+本次一键安装仅注册法语技能。其余入口按各自说明使用。项目路由见 [AGENTS.md](AGENTS.md)，维护资料见[项目手册](readme.dj)。
+
+| 中文材料与目标 | 技能或流程 | 使用说明 |
+|---|---|---|
+| 法语书籍、文章、普通文档 | [mpi-translate-fr](codex-skills/mpi-translate-fr/SKILL.md) | 新译与修订。法语 PPT、导图、课程辅材、字幕等需另核格式与适用范围 |
+| 日语书籍、文章、讲座、讲义 | [mpi-translate-ja](codex-skills/mpi-translate-ja/SKILL.md) | [日语工作流](references/workflows/chinese-to-japanese.md) |
+| 英语禅语 | [mpi-chan-sayings](codex-skills/mpi-chan-sayings/SKILL.md) | 禅语心灯、禅心七言 |
+| 英语课文辅材 | [mpi-supporting-material-reader-gate](codex-skills/mpi-supporting-material-reader-gate/SKILL.md) | 研讨题、复习与实践材料 |
+| 英语演示文稿 | [mpi-pptx-translation](codex-skills/mpi-pptx-translation/SKILL.md) | PPT 翻译和修订 |
+| 英语思维导图 | [XMind 工作流](references/workflows/xmind-translation.md) | 保留节点、关系和版面 |
+| 英语书籍与文章 | [T1-Codex](https://github.com/zhi12458/mpi-strategy-c-codex/tree/main/skills/mpi-strategy-t1-codex) | [迁移提示词](https://github.com/zhi12458/mpi-strategy-c-codex/blob/main/docs/t1-codex-migration-prompt.zh.txt) |
+| 其他英语策略 | [M](https://github.com/zhi12458/mpi-strategy-c-codex/tree/main/skills/mpi-strategy-m)、[T1](https://github.com/zhi12458/mpi-strategy-c-codex/tree/main/skills/mpi-strategy-t1)、[C 运行规范](references/workflows/strategy-c-runtime.md) | 按指定策略和版本运行，英语策略 C 与法语流程 C 分开 |
+| 中译英安装入口 | [mpi-translate 发行工具](distribution/README.md) | 维护与打包说明，使用独立的安装流程 |
+| 通用工具 | [translation-toolkit 技能目录](https://github.com/zhi12458/translation-toolkit/tree/main/skills) | 中文整理、PDF 转 Word、PPT 翻译、术语检索、翻译和复审共六项 |
+
+本机使用的 M2、译前改写及个人快捷入口没有在上述主分支提供可直接安装的独立包。请勿将本机路径或密钥复制给其他人。
+
+## 术语库与标准
+
+| 资源 | 范围 |
+|---|---|
+| [法语翻译流程标准 202612 V2 · PDF](codex-skills/mpi-translate-fr/assets/法语翻译流程标准202612-V2.pdf) | 29 页，[评分说明](codex-skills/mpi-translate-fr/references/scoring.md) |
+| [静心学堂中法术语库 V3 · Excel](codex-skills/mpi-translate-fr/assets/静心学堂中法术语库-V3.xlsx) | 4,015 条记录、3,177 个中文词目，含 164 个多译词目，[分表查证](codex-skills/mpi-translate-fr/references/terms.md) |
+| [中英术语资料](references/guide/03%20术语库/) | BAICKZ、DoT、国际静心学堂中英术语对照手册、定稿书目术语库 |
+| [导出表与 DuckDB](references/guide/03%20术语库/_output/) | 已发布的 CSV、工作表描述及数据库 |
+| [SQLite 与检索脚本](https://github.com/zhi12458/translation-toolkit/tree/main/terms-database) | toolkit 术语查询工具 |
+| 中日术语与读音表 | [使用规则](codex-skills/mpi-translate-ja/SKILL.md)，工作表原件单独提供，本次未上传 |
+
+法语公开副本去除了个人属性和保存路径，保留原文、工作表和行号。公开文件 SHA-256 如下。
+
+```text
+31e34c748cea5c7f8f621b21817d32adc99e5a07a65aff2d2df24f2486411cab  法语翻译流程标准202612-V2.pdf
+b8b3eac62ade9b593c90b3d62cf15b290a4e6fa06fff017d41d926d694b61e8a  静心学堂中法术语库-V3.xlsx
+```
+
+## 授权范围
+
+[MIT 许可](LICENSE)仅覆盖许可文件列明的、贡献者有权授权的原创 Python 代码。文档、提示词、标准、术语资料、原稿、译文及第三方内容保留各自权利。本次公开提供 V2、V3 供下载和配合流程查阅。其他用途请按相应权利人的授权办理。子模块和关联仓库遵循各自的许可。

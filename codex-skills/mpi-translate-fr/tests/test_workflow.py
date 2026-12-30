@@ -35,19 +35,27 @@ class LocalFrenchWorkflow(unittest.TestCase):
 
     def test_entry_link_and_project_priorities(self):
         link = REPO / ".agents/skills/mpi-translate-fr"
-        self.assertTrue(link.is_symlink())
-        self.assertEqual(link.resolve(), SK)
-        for lang in ("fr", "ja"):
-            skill = REPO / ".agents/skills" / ("mpi-translate-" + lang) / "SKILL.md"
-            self.assertTrue(skill.is_file())
-        instructions = (REPO / "AGENTS.md").read_text()
-        routes = [line for line in instructions.splitlines() if line.startswith("| ")]
-        french = next(line for line in routes if "Chinese-to-French" in line)
-        self.assertIn("mpi-translate-fr/SKILL.md", french)
-        self.assertIn("slides", french)
-        self.assertIn("mind maps", french)
-        self.assertIn("mpi-translate-ja/SKILL.md", next(s for s in routes if "Chinese-to-Japanese" in s))
-        self.assertIn("mpi-strategy-t1-codex", next(s for s in routes if "Chinese-to-English" in s))
+        if (REPO / "AGENTS.md").exists():
+            # With core.symlinks=false Git checks out the target as a text file.
+            for lang in ("fr", "ja"):
+                entry = link.with_name("mpi-translate-" + lang)
+                expected = REPO / "codex-skills" / entry.name
+                if entry.is_symlink():
+                    self.assertEqual(entry.resolve(), expected)
+                else:
+                    self.assertEqual((entry.parent / entry.read_text().strip()).resolve(), expected)
+                self.assertTrue((expected / "SKILL.md").is_file())
+            instructions = (REPO / "AGENTS.md").read_text()
+            routes = [line for line in instructions.splitlines() if line.startswith("| ")]
+            french = next(line for line in routes if "Chinese-to-French" in line)
+            self.assertIn("mpi-translate-fr/SKILL.md", french)
+            self.assertIn("slides", french)
+            self.assertIn("mind maps", french)
+            self.assertIn("mpi-translate-ja/SKILL.md", next(s for s in routes if "Chinese-to-Japanese" in s))
+            self.assertIn("mpi-strategy-t1-codex", next(s for s in routes if "Chinese-to-English" in s))
+        else:
+            self.assertTrue((SK / "scripts/check_install.py").is_file())
+            self.assertTrue((SK / "agents/openai.yaml").is_file())
         for path in [SK / "SKILL.md", *(SK / "references").glob("*.md")]:
             for fn in re.findall(r"\]\(([^) ]+)\)", path.read_text()):
                 self.assertTrue((path.parent / fn).is_file(), fn)

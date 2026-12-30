@@ -1,0 +1,139 @@
+"""User-level MPI French installer. Run with Python 3.12, either alone or in a checkout."""
+import hashlib
+import os
+from pathlib import Path
+import shutil
+from contextlib import ExitStack
+import subprocess
+import sys
+import tempfile
+import venv
+
+NAME = "mpi-translate-fr"
+REL = Path("codex-skills") / NAME
+SOURCE = Path(__file__).resolve().parent / REL
+REQUIREMENTS = ["python-docx==1.2.0", "openpyxl==3.1.5"]
+PYTHON = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
+ENV = {**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+for key in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
+    ENV.pop(key, None)
+
+
+def run(*args):
+    subprocess.run(args, check=True, env=ENV)
+
+
+def package_files(src):
+    files = [src / "SKILL.md", src / "agents/openai.yaml"]
+    license_file = src.parents[1] / "LICENSE"
+    if not license_file.is_file():
+        license_file = src / "LICENSE"
+    yield Path("LICENSE"), license_file.read_bytes()
+    for folder, pattern in (("scripts", "*.py"), ("tests", "*.py"), ("references", "*.md"),
+                            ("assets", "*.xlsx"), ("assets", "*.pdf")):
+        files.extend(sorted((src / folder).glob(pattern)))
+    for path in files:
+        if not path.resolve().is_relative_to(src.resolve()) or path.is_symlink():
+            raise ValueError(f"技能包包含外部文件 {path}")
+        yield path.relative_to(src), path.read_bytes()
+
+
+def entry(version):
+    sk = version / REL
+    header = (sk / "SKILL.md").read_text(encoding="utf-8").split("\n---\n", 1)[0]
+    return f"""{header}
+---
+
+# MPI 中文译法语
+
+请先完整读取 `{sk / 'SKILL.md'}` 与其 references/local.md，按其中的法语流程 C 执行。
+此版本的项目根目录为 `{version}`。操作命令中 PY 使用 `{version / 'env' / PYTHON}`，
+SK 使用 `{sk}`。先以该解释器加 -X utf8 -B 运行 SK/scripts/check_install.py。
+原稿和结果保留在用户选定的工作区，所有译审工作目录均置于安装目录之外。
+独立会话不可继承历史。缺少会话或审校证据时报告缺项，禁止用模拟结果代替。
+""".encode("utf-8")
+
+
+def active(home, base, dest):
+    for root in {home / ".codex", Path(os.environ.get("CODEX_HOME") or home / ".codex")}:
+        other = root / "skills" / NAME
+        if (other.exists() or other.is_symlink()) and other.resolve() != dest.resolve():
+            raise FileExistsError(f"已有同名技能，请保留并检查 {other}")
+    if not dest.exists() and not dest.is_symlink():
+        return None
+    file = dest / "SKILL.md"
+    if not dest.is_symlink() and file.is_file() and not file.is_symlink():
+        for version in base.glob("v-*"):
+            receipt = version / "entry.md"
+            if receipt.is_file() and receipt.read_bytes() == file.read_bytes():
+                return version
+    raise FileExistsError(f"已有其他来源或经过编辑的技能，未覆盖 {dest}")
+
+
+def install(home, source=SOURCE):
+    if sys.version_info[:2] != (3, 12):
+        raise RuntimeError("请使用 Python 3.12，需包含 venv 和 pip")
+    base = home / ".mpi-fr"
+    dest = home / ".agents/skills" / NAME
+    old = active(home, base, dest)
+    files = dict(package_files(source))
+    digest = hashlib.sha256()
+    for name, data in files.items():
+        digest.update(name.as_posix().encode() + b"\0" + hashlib.sha256(data).digest())
+    digest.update(repr(REQUIREMENTS).encode())
+    key = digest.hexdigest()
+    base.mkdir(parents=True, exist_ok=True)
+    reuse = (old and (old / "env" / PYTHON).is_file() and (old / "id").read_text() == key
+             and dict(package_files(old / REL)) == files and (old / "entry.md").read_bytes() == entry(old))
+    # Virtual environments are not relocatable. Only switch the entry after all checks.
+    with ExitStack() as cleanup:
+        version = old if reuse else Path(tempfile.mkdtemp(prefix="v-", dir=base))
+        if not reuse:
+            cleanup.callback(shutil.rmtree, version, ignore_errors=True)
+        py = version / "env" / PYTHON
+        sk = version / REL
+        samples = Path(tempfile.mkdtemp(prefix="demo-", dir=base)) / "example"
+        cleanup.callback(shutil.rmtree, samples.parent, ignore_errors=True)
+        if not reuse:
+            for rel, data in files.items():
+                path = sk / rel
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_bytes(data)
+            venv.EnvBuilder(with_pip=True).create(version / "env")
+            run(py, "-m", "pip", "install", "--disable-pip-version-check", "--only-binary=:all:", *REQUIREMENTS)
+        run(py, "-B", sk / "scripts/check_install.py", "--demo", samples)
+        if not reuse:
+            (version / "id").write_text(key, encoding="ascii")
+            (version / "entry.md").write_bytes(entry(version))
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+                staged = Path(tmp) / "SKILL.md"
+                staged.write_bytes(entry(version))
+                if active(home, base, dest) != old:
+                    raise RuntimeError("安装期间技能入口已更改，停止切换")
+                if not old:
+                    staged_dir = Path(tmp) / NAME
+                    staged_dir.mkdir()
+                    staged.replace(staged_dir / "SKILL.md")
+                    staged_dir.rename(dest)
+                else:
+                    staged.replace(dest / "SKILL.md")
+        cleanup.pop_all()
+    print("已核验" if reuse else "已安装", NAME, key[:12], dest)
+    print("新开 Codex 对话，输入 $mpi-translate-fr")
+    return version
+
+
+if __name__ == "__main__":
+    if SOURCE.is_dir():
+        install(Path.home())
+    else:
+        # Download only the French subtree. No GitHub login or submodules.
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp) / "mpi"
+            run("git", "clone", "-c", "core.autocrlf=false", "--sparse", "--depth=1",
+                "--filter=blob:none", "--branch=main", "https://github.com/zhi12458/mpi-translations.git", repo)
+            run("git", "-C", repo, "sparse-checkout", "set", REL.as_posix())
+            if (repo / "install_fr.py").read_bytes() != Path(__file__).read_bytes():
+                raise RuntimeError("安装器与当前主分支不一致，请重新下载")
+            install(Path.home(), repo / REL)

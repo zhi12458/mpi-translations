@@ -1,0 +1,51 @@
+"""Exercise a real pip/venv install inside an isolated home, without a Codex account."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from install_fr import NAME, REL, SOURCE, install
+
+
+class InstallationTest(unittest.TestCase):
+    def test_lifecycle(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td) / "新 用户"
+            source = Path(td) / "src" / REL
+            shutil.copytree(SOURCE, source)
+            shutil.copyfile(SOURCE.parents[1] / "LICENSE", source.parents[1] / "LICENSE")
+            entry = home / ".agents/skills" / NAME / "SKILL.md"
+            with patch.dict(os.environ, CODEX_HOME=str(home / ".codex")):
+                v1 = install(home, source)
+                self.assertTrue((v1 / REL / "LICENSE").is_file())
+                self.assertEqual(install(home, source), v1)
+                self.assertEqual(len(list((home / ".mpi-fr").glob("demo-*/example/交付样例/*.docx"))), 6)
+                original = entry.read_bytes()
+                self.assertIn(str(v1 / REL).encode(), original)
+                workbook = next((source / "assets").glob("*.xlsx"))
+                saved = workbook.read_bytes()
+                workbook.write_bytes(b"broken")
+                with self.assertRaises(subprocess.CalledProcessError):
+                    install(home, source)
+                self.assertEqual(entry.read_bytes(), original)
+                self.assertEqual(list((home / ".mpi-fr").glob("v-*")), [v1])
+                workbook.write_bytes(saved)
+                with (source / "SKILL.md").open("a", encoding="utf-8") as stream:
+                    stream.write("\nUpdated\n")
+                v2 = install(home, source)
+                self.assertNotEqual(v1, v2)
+                self.assertIn(str(v2 / REL).encode(), entry.read_bytes())
+                self.assertEqual((v1 / "entry.md").read_bytes(), original)
+                entry.write_bytes(b"custom")
+                with self.assertRaises(FileExistsError):
+                    install(home, source)
+                self.assertEqual(entry.read_bytes(), b"custom")
+
+
+if __name__ == "__main__":
+    unittest.main()

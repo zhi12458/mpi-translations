@@ -10,7 +10,8 @@ from collections import Counter
 from pathlib import Path
 
 RULES = "MPI-fr-202612-V2"
-MANUAL_SHA256 = "003d5c396052356f954e27a1c18af0ddef3d0b20c17afa657c26685d2a7f042b"
+MANUAL_SHA256 = "31e34c748cea5c7f8f621b21817d32adc99e5a07a65aff2d2df24f2486411cab"
+ORIGINAL_MANUAL_SHA256 = "003d5c396052356f954e27a1c18af0ddef3d0b20c17afa657c26685d2a7f042b"
 RUBRIC = {
     "A1": ("忠实原意", 10), "A2": ("概念准确", 10), "A3": ("术语准确", 5),
     "A4": ("内容完整", 10), "A5": ("逻辑准确", 8), "A6": ("语气恰当", 7),
@@ -52,7 +53,7 @@ def validate_focus(unit, focus):
              and all(map(_text, focus.values())), f"{unit} 缺少引文或法义的类别、归属、出处或校读依据")
 
 
-def make_scope(rows, *, applicability=None):
+def make_scope(rows, *, applicability=None, prior_scope=None):
     """Separate semantic fragments, actual sentence joins and paragraphs before review."""
     _require(isinstance(rows, list) and rows and all(isinstance(r, dict) for r in rows), "缺少中法段落")
     paragraphs = [r.get("id") for r in rows]
@@ -100,6 +101,11 @@ def make_scope(rows, *, applicability=None):
     }
     if focus:
         scope["focus"] = focus
+    # Replay pre-publication evidence only if the entire old scope still matches.
+    if prior_scope and prior_scope != _digest(scope):
+        original = {**scope, "manual_sha256": ORIGINAL_MANUAL_SHA256}
+        if prior_scope == _digest(original):
+            scope = original
     return {**scope, "scope_sha256": _digest(scope),
             "target_sha256": _digest([[r["id"], r["fr"]] for r in rows])}
 
@@ -241,7 +247,8 @@ def check_passages(rows, response):
 def score(data: dict) -> dict:
     """Return a review report. Only a checked follow-up can authorize French-only reading."""
     _require(isinstance(data, dict), "评分输入须为对象")
-    sc = make_scope(data.get("rows"), applicability=data.get("applicability"))
+    sc = make_scope(data.get("rows"), applicability=data.get("applicability"),
+                    prior_scope=data.get("scope_sha256"))
     for key in ("scope_sha256", "target_sha256"):
         _require(data.get(key) == sc[key], f"审议版本不一致 {key}")
     for key in ("accuracy_assessable", "materials_complete"):

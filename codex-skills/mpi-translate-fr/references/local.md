@@ -1,11 +1,11 @@
 # 本地操作与证据
 
-在 MPI 项目根目录运行，工作目录置于仓库外。使用有 python-docx 1.2 和 openpyxl 3.1 的 Python 3.12。以下命令中的路径按本机环境替换。脚本只写新文件，命令行重定向也要使用新路径。
+在 MPI 项目根目录运行，工作目录置于仓库外。使用有 python-docx 1.2 和 openpyxl 3.1 的 Python 3.12。安装版以技能入口给出的项目根目录、解释器与技能路径为准。以下是 sh 示例，Windows 用同一解释器的完整路径执行等价命令，设置 PYTHONUTF8=1，写 JSON 时使用 UTF-8，避免旧版 PowerShell 重定向成 UTF-16。脚本只写新文件，命令行重定向也要使用新路径。
 
 ## 离线重跑
 
 ```sh
-PY="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3"
+PY="${PY:-python3.12}"
 SK=codex-skills/mpi-translate-fr
 WF="$SK/scripts/workflow.py"
 "$PY" -B -m unittest discover -s "$SK/tests" -v
@@ -89,7 +89,7 @@ translation.json 形如 `{"analysis_sha256":"中文分析摘要","groups":[{"ids
 
 **全文回译**　请只读所给法语全文。按原顺序把每一块译成中文，标题、重复目录、引文、例子和注释都要保留。法文有歧义时保留歧义，不推测中文底稿或补充说明。逐一译出法语的并列、否定、因果和限定，即使熟悉相关经文也不要凭记忆还原。输出 JSON 字符串数组，每个法语块对应一个中文字符串。
 
-**中法审校和复审**　逐段独立审查中文的每个意义是否保留，再从法文反查是否有多出的判断。核对主语、比喻、程度、限定、因果和引文归属。即使句子通顺，也查是否多作断言、扩大适用范围、排除原文允许的读法或改变力度。按正常语境给出具体依据。连读整节，检查说话人、引文与解说的衔接和法语习惯，另核版式。区分确有证据的偏差、风格偏好和证据不足。对照词条与本句实际读法。即使完全照录，也要检查题名预期、动词力度、概念及前后照应。按 [V2 对应编号和项目](scoring.md)列出原句、原因、改法、级别及是否必改。coverage 填原文段号（如 P003），另列优点和缺失资料。对每个 focus 单元号（如 P003.2）按[专项核对](passages.md)的审校任务与 checks 格式提交独立意见。无标记处也要查增漏，发现漏标交审译者补核。
+**中法审校和复审**　逐段独立审查中文的每个意义是否保留，再从法文反查是否有多出的判断。核对主语、比喻、程度、限定、因果和引文归属。即使句子通顺，也查是否多作断言、扩大适用范围、排除原文允许的读法或改变力度。按正常语境给出具体依据。连读整节，检查说话人、引文与解说的衔接和法语习惯，另核版式。区分确有证据的偏差、风格偏好和证据不足。对照词条与本句实际读法。即使完全照录，也要检查题名预期、动词力度、概念及前后照应。按 [V2 对应编号和项目](scoring.md)列出原句、原因、改法、级别及是否必改。coverage 填原文段号（如 P003），另列优点和缺失资料。对每个 focus 单元号（如 P003.2）按[专项核对](passages.md)的审校任务与 checks 格式提交独立意见。无标记处也要查增漏，发现漏标交审译者补核。只在 checks 数组中填写已标记的 focus 单元。没有 focus 时省略 checks，普通段落的双向核对证据放入 evidence。各自返回 coverage、strengths、issues 数组，另附 evidence。主持人须附上适用的评分项目、编号规则和字段格式，勿只给文件链接。
 
 **法语阅读**　Pour chaque dimension, notez d’abord le passage le plus exigeant et son effet réel. 5 : lecture immédiate et précise, justifiée par un exemple ; 4 : légère friction sans perte de sens ; 3 : relecture nécessaire pour comprendre ; 2 : ambiguïté persistante ; 1 : compréhension empêchée. Une simple préférence ne justifie aucune baisse. Évaluez séparément les dimensions.　Lisez chaque section d’une traite, dans l’ordre, pour le public indiqué, sans consulter d’autres documents. Avant de lire le début, notez ce que le titre vous fait attendre. Dites si la suite confirme cette première impression. Résumez ce que vous comprenez. Reformulez avec vos propres mots les passages qui demandent un effort. Qui fait quoi, à quelle condition et dans quel ordre ? Si votre interprétation change en cours de lecture, indiquez les deux lectures et ce qui vous a fait changer d’avis. Quelles distinctions retenez-vous à la première lecture ? Si un mot vous arrête, dites ce que la phrase vous permet de comprendre et ce que vous déduisez de vos connaissances. Distinguez le découpage du texte, le naturel de la voix et le rythme des échanges. Où faites-vous une pause ou revenez-vous en arrière ? Dans une suite de questions, comment passez-vous d’une réponse à la question suivante, puis à la conclusion ? Dans un échange bref, qu’entendez-vous dès les premiers mots de la réponse ? À la fin d’une citation ou après une coupure, qui reprend la parole ? Situez chaque difficulté, citez l’extrait tel qu’il figure dans le texte, ponctuation comprise et dites ce que vous avez compris à la première lecture. Examinez la compréhension, la clarté, le naturel, la cohérence, les transitions, le registre, les repères culturels et le confort de lecture. Distinguez les obstacles des préférences. Vous n’avez pas à réécrire le texte ni à juger la doctrine. À titre d’essai, notez sur cinq la compréhension, le naturel, la cohérence et la cohésion, l’adéquation stylistique et culturelle, puis l’expérience globale. Justifiez chaque note par un exemple précis. Répondez en JSON. Dans `understanding`, résumez votre lecture. Dans le tableau `observations`, indiquez pour chaque remarque la position du bloc (`position`, entier à partir de 1, titre compris), un extrait continu et exact (`excerpt`), votre lecture (`comment`) et la catégorie (`risk`, « obstacle », « préférence » ou « réussite »). Incluez votre première impression du titre s’il y en a un. Dans `ratings`, donnez les cinq notes dans l’ordre indiqué, avec `position`, `score` et `evidence`.
 
@@ -105,7 +105,7 @@ D="$JOB/records/back"
 
 identity.json 需记录 mode、provider、model、effort、session 和 settings。真实记录使用 observed 和实际返回的配置，未披露的值如实说明。原始请求、模型响应及调用凭据中的非敏感元数据独立存档。不要保存密钥。正式审校须交叉核对会话来源。脚本只能检查所列记录中的输入、输出、版本和会话标识，无法证明外部会话没读过其他内容。
 
-默认 audit 只检查传入的记录。单版完整演练加 `--require-all` 核对九个角色是否齐全、会话是否独立及模拟记录是否混入实测。实际分轮修订时，把同版角色一起传给 audit，按上表逐个核对所有阶段。早期稿件的润色等按当时版本单独验，跨版本另核对会话不复用。若同一目录有多个版本的记录，不要使用通配符混传。若前置材料变化，旧记录不再对应新版本。
+默认 audit 只检查传入的记录。日常新译需核对十个独立会话（含同版两名复审者），含初译的 draft 版本与最终版分开核验。历史演练仍有九个角色。单版完整演练加 `--require-all` 核对九个角色是否齐全、会话是否独立及模拟记录是否混入实测。实际分轮修订时，把同版角色一起传给 audit，按上表逐个核对所有阶段。早期稿件的润色等按当时版本单独验，跨版本另核对会话不复用。若同一目录有多个版本的记录，不要使用通配符混传。若前置材料变化，旧记录不再对应新版本。
 
 ## 4　评分复核、交付与改稿
 

@@ -1,12 +1,12 @@
 # 中法术语查证
 
-使用随项目指定的 V3 工作簿，保留原文件在库外。在仓库根目录运行以下命令。脚本用 Python 3.12 和 openpyxl 从同一份内存快照计算 SHA-256 并只读解析，结果以 JSON 输出到终端。
+使用技能 assets 内去掉个人属性和本机路径的 V3 公开副本。库外原件的 SHA-256 为 `ebbb113cab009db2f63400611d6332b55c287a4152af52662b0ab4c7de4237f5`，历史记录保留原摘要。在仓库根目录运行以下命令。脚本用 Python 3.12 和 openpyxl 从同一份内存快照计算 SHA-256 并只读解析，结果以 JSON 输出到终端。
 
 ```sh
-PYTHON="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3"
+PYTHON="${PY:-python3.12}"
 TERMS=codex-skills/mpi-translate-fr/scripts/terms.py
-V3="$HOME/puti/法语翻译/静心学堂中法术语库-V3.xlsx"
-HASH=ebbb113cab009db2f63400611d6332b55c287a4152af52662b0ab4c7de4237f5
+V3="codex-skills/mpi-translate-fr/assets/静心学堂中法术语库-V3.xlsx"
+HASH=b8b3eac62ade9b593c90b3d62cf15b290a4e6fa06fff017d41d926d694b61e8a
 "$PYTHON" "$TERMS" --workbook "$V3" --sha256 "$HASH"
 "$PYTHON" "$TERMS" --workbook "$V3" --sha256 "$HASH" \
   --term 同喜班 --domain handbook --context '学员手册所列的班级'

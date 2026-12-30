@@ -43,7 +43,7 @@ def main():
             p.add_argument("--version", help="绑定在工作目录下的版本目录名")
         if command == "audit":
             p.add_argument("directories", type=Path, nargs="+")
-            p.add_argument("--require-all", action="store_true", help="检查同版演练九个角色是否齐全")
+            p.add_argument("--require-all", action="store_true", help="检查同版角色及适用的第二份复审记录是否齐全")
     a = parser.parse_args()
     if getattr(a, "version", None) is not None and (
             Path(a.version).name != a.version or a.version in ("", ".", "..")):

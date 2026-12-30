@@ -44,6 +44,17 @@ class ReviewPanelTests(unittest.TestCase):
         item["action"] = "修订"
         self.assertEqual(reconcile(self.job, "v1", d)["pending"], ["left.1"])
 
+    def test_full_audit_requires_second_paired_review(self):
+        from review_fr import audit
+        basis = self.job / "basis.json"
+        data = read(basis)
+        basis.unlink()
+        write(basis, dict(data, paired_review=True))
+        bind(self.job, "paired", read(self.root / "translation.json"))
+        self.round("paired")
+        with self.assertRaisesRegex(ValueError, "第二份 recheck"):
+            audit(self.job, [self.job / "paired/recheck"], "paired", require_all=True)
+
     def test_no_session_reuse(self):
         self.round(repeat=True)
         with self.assertRaisesRegex(ValueError, "重用"):
