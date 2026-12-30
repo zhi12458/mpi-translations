@@ -152,8 +152,7 @@ def calibrate(data):
             "preferences": counts, "human_review": dict(reasons)}
 
 
-def polish_changes(draft, polished, notes):
-    """Check coverage and citations, leaving semantic judgment to the reviewer."""
+def _changed_rows(draft, polished):
     if any(draft[k] != polished[k] for k in ("source_sha256", "basis_sha256")):
         raise ValueError("润色前后原文或术语依据不同")
     changed = {}
@@ -162,6 +161,19 @@ def polish_changes(draft, polished, notes):
             raise ValueError("原段无法对齐")
         if a["fr"] != b["fr"]:
             changed[a["id"]] = (a, b)
+    return changed
+
+
+def polish_diff(draft, polished):
+    """Prepare a neutral worksheet without asking the writer to justify edits."""
+    return [dict(id=key, zh=a["zh"], before=a["fr"], after=b["fr"],
+                 gain="", scope="", verdict="待核")
+            for key, (a, b) in _changed_rows(draft, polished).items()]
+
+
+def polish_changes(draft, polished, notes):
+    """Check coverage and citations, leaving semantic judgment to the reviewer."""
+    changed = _changed_rows(draft, polished)
     entries = _rows(notes) if notes != [] else {}
     if entries.keys() != changed.keys():
         raise ValueError(f"改动说明与实际段落不符 {sorted(entries.keys() ^ changed.keys())}")
@@ -173,7 +185,7 @@ def polish_changes(draft, polished, notes):
                 raise ValueError(f"{key} 缺少原句证据 {field}")
         if not present(note["gain"]) or not present(note["scope"]):
             raise ValueError(f"{key} 缺少收益或范围依据")
-        if note["verdict"] not in ("保留修改", "恢复原译", "待核"):
+        if note.get("verdict") not in ("保留修改", "恢复原译", "待核"):
             raise ValueError(f"{key} 取舍未知")
         if note["verdict"] != "保留修改":
             pending.append(key)

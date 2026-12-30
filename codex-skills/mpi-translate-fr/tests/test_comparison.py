@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from comparison_fr import calibrate, pairs, polish_changes, reader_panel
+from comparison_fr import calibrate, pairs, polish_changes, polish_diff, reader_panel
 
 
 def row(key="A01", **kwargs):
@@ -75,6 +75,24 @@ class RevisionTest(unittest.TestCase):
                            full=dict(a=1, b=2, c=2), body=dict(a=1, b=1, c=1))
                       for i, o in enumerate(("abc", "bca", "cab"))]
 
+    def test_post_edit_worksheet(self):
+        self.assertEqual(polish_diff(self.a, self.a), [])
+        notes = polish_diff(self.a, self.b)
+        self.assertEqual(notes, [{**self.note, "gain": "", "scope": "", "verdict": "待核"}])
+        with self.assertRaises(ValueError):
+            polish_changes(self.a, self.b, notes)
+        with self.assertRaises(ValueError):
+            polish_diff(self.a, {**self.b, "basis_sha256": "other"})
+
+    def test_restored_generation_instructions(self):
+        root = Path(__file__).resolve().parents[1]
+        manual = (root / "references/local.md").read_text(encoding="utf-8")
+        for role in ("独立初译", "对照润色和修订"):
+            prompt = manual.split("**" + role + "**")[1].splitlines()[0]
+            self.assertTrue(prompt.strip())
+            for key in ("verdict", "modality_before", "polish-check", "复审意见"):
+                self.assertNotIn(key, prompt)
+
     def test_changed_only(self):
         self.assertEqual(polish_changes(self.a, self.a, [])["changed"], [])
         self.assertEqual(polish_changes(self.a, self.b, [self.note])["pending"], [])
@@ -82,7 +100,7 @@ class RevisionTest(unittest.TestCase):
         self.assertEqual(polish_changes(self.a, self.b, [self.note])["pending"], ["P001"])
 
     def test_missing_and_wrong_evidence(self):
-        for notes in ([], [self.note]*2, [{**self.note, "after": "x"}], [{**self.note, "scope": ""}]):
+        for notes in ([], [{k: v for k, v in self.note.items() if k != "verdict"}], [self.note]*2, [{**self.note, "after": "x"}], [{**self.note, "scope": ""}]):
             with self.assertRaises(ValueError):
                 polish_changes(self.a, self.b, notes)
 

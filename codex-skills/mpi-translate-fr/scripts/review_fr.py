@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from scoring import check_passages, make_scope
+from scoring import check_passages, make_scope, score
 from source_fr import align, analysis_units, digest, frozen, present, read, write
 
 READERS = {
@@ -12,6 +12,10 @@ READERS = {
 }
 EARLY = ("source", "source_check", "draft")
 ROLES = (*EARLY, "polish", "bilingual", "recheck", "back", *READERS)
+REVIEW_LENSES = {
+    "recheck": "增漏复审。由法语反查中文，拆开每个谓词、限定和补出的所指，逐一查依据。再从中文查漏，特别留意并列动词和抽象名词带入的新概念。",
+    "semantic": "法义复审。先独立判断中文的主语、所指和语气类型，区分要求、许可、事实、推测和必然结果，再核力度。用法文普通读法反查，辨明状态、动作、回应和方法。歧义未解不得自行选定唯一读法。",
+}
 IDENTITY = ("provider", "model", "effort", "session")
 
 
@@ -48,7 +52,7 @@ def check_reading_gate(report, scope):
 
 
 def materials(job, role, version=None):
-    if role not in ROLES or (role in EARLY) != (version is None):
+    if (role not in ROLES and role != "semantic") or (role in EARLY) != (version is None):
         raise ValueError("分析和初译不读译稿，其余角色需指定受审版本")
     source = frozen(job)
     binding = {"role": role, "source_sha256": source["source_sha256"]}
@@ -73,10 +77,18 @@ def materials(job, role, version=None):
                 report = read(job / version / "review.json")
                 check_reading_gate(report, scope)
                 binding["report_sha256"] = report["report_sha256"]
+                basis = read(job / "basis.json")
+                if (job / version / "second").exists() or basis.get("paired_review") or basis.get("split_review"):
+                    from panel_fr import check_panel
+                    binding["panel_sha256"] = check_panel(job, version)
                 visible["public"] = READERS[role]
         else:
             basis = read(job / "basis.json")
             visible = {"rows": rows, "terms": basis["terms"], "audience": basis["audience"]}
+            if role == "semantic" and not basis.get("split_review"):
+                raise ValueError("法义复审需要启用 split_review")
+            if role in REVIEW_LENSES and basis.get("split_review"):
+                visible["focus_instruction"] = REVIEW_LENSES[role]
             if role == "polish":
                 visible["analysis"] = read(job / "analysis.json")["units"]
     return visible, {**binding, "input_sha256": digest(visible)}
@@ -89,6 +101,20 @@ def packet(job, role, directory, version=None):
     write(directory / "binding.json", binding)
 
 
+def raw_review(job, version, response):
+    """Validate all issue quotes before sealing an independent panel ballot."""
+    state = version_data(job, version)
+    scope = state["scope"]
+    report = score({**response, "rows": state["rows"],
+                    "applicability": read(job / "basis.json").get("applicability"),
+                    "scope_sha256": scope["scope_sha256"], "target_sha256": scope["target_sha256"],
+                    "accuracy_assessable": True, "materials_complete": True,
+                    "previous": None, "resolved": []})
+    if report["missing"] or report["blanks"]:
+        raise ValueError("三份意见必须覆盖全文")
+    return report
+
+
 def _response(job, directory, version):
     binding = read(directory / "binding.json")
     role = binding["role"]
@@ -98,8 +124,12 @@ def _response(job, directory, version):
     output = read(directory / "response.json")
     if not output:
         raise ValueError(f"{role} 缺少返回结果")
-    if role in ("bilingual", "recheck"):
-        check_passages(visible["rows"], output)
+    if role == "bilingual" or role in REVIEW_LENSES:
+        basis = read(job / "basis.json")
+        if basis.get("paired_review") or basis.get("split_review"):
+            raw_review(job, version, output)
+        else:
+            check_passages(visible["rows"], output)
     if role == "back":
         if (not isinstance(output, list) or not all(map(present, output))
                 or len(output) != len(visible["texte"])):
@@ -136,6 +166,8 @@ def audit(job, directories, version=None, *, require_all=False):
         receipts.append(record)
     if require_all:
         missing = sorted(set(ROLES) - {r["role"] for r in receipts})
+        if read(job / "basis.json").get("split_review") and not any(r["role"] == "semantic" for r in receipts):
+            missing.append("semantic")
         if missing:
             raise ValueError("缺少角色记录 " + "、".join(missing))
         if len({r["identity"]["mode"] for r in receipts}) != 1:

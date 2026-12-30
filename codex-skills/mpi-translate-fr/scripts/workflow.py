@@ -5,8 +5,9 @@ import argparse
 import json
 from pathlib import Path
 
-from comparison_fr import calibrate, pairs, polish_changes, reader_panel
+from comparison_fr import calibrate, pairs, polish_changes, polish_diff, reader_panel
 from feedback_fr import feedback
+from panel_fr import reconcile
 from review_fr import ROLES, audit, bind, packet, record, with_back
 from source_fr import analysis_units, digest, freeze, frozen, index, read
 from word_fr import export_docs, verify_docs
@@ -16,22 +17,26 @@ def main():
     parser = argparse.ArgumentParser(description="中译法本地准备和工作稿核对")
     sub = parser.add_subparsers(dest="command", required=True)
     for command, names in {
+        "polish-diff": "draft polished",
         "polish-check": "draft polished notes", "reader-panel": "manifest",
         "pairs": "manifest", "calibrate": "manifest",
         "index": "original", "freeze": "original blocks job", "analysis": "job",
         "bind": "job version translation", "packet": "job role directory",
         "record": "job directory identity", "audit": "job", "export": "job version back folder",
         "verify": "job version back folder",
+        "reconcile": "job version",
         "feedback": "job version recheck back general informed comparison",
     }.items():
         p = sub.add_parser(command)
         for key in names.split():
             if key == "role":
-                p.add_argument("role", choices=ROLES)
+                p.add_argument("role", choices=(*ROLES, "semantic"))
             else:
                 p.add_argument(key, type=str if key == "version" else Path)
-        if command == "feedback":
-            p.add_argument("--decisions", type=Path, help="核对本版回译及读者反馈的逐项裁定")
+        if command == "reconcile":
+            p.add_argument("--previous")
+        if command in ("feedback", "reconcile"):
+            p.add_argument("--decisions", type=Path, help="核对本轮意见的逐项裁定")
         if command == "freeze":
             p.add_argument("--transcription", help="仅用于已逐块核对的转录，记录依据与范围")
         if command in ("packet", "record", "audit"):
@@ -43,12 +48,18 @@ def main():
     if getattr(a, "version", None) is not None and (
             Path(a.version).name != a.version or a.version in ("", ".", "..")):
         parser.error("版本名应为单层目录名")
+    if getattr(a, "previous", None) is not None and (Path(a.previous).name != a.previous or a.previous in ("", ".", "..")):
+        parser.error("上轮版本名应为单层目录名")
     try:
         match a.command:
+            case "polish-diff":
+                result = polish_diff(read(a.draft), read(a.polished))
             case "polish-check":
                 result = polish_changes(read(a.draft), read(a.polished), read(a.notes))
             case "reader-panel":
                 result = reader_panel(read(a.manifest))
+            case "reconcile":
+                result = reconcile(a.job, a.version, read(a.decisions) if a.decisions else None, a.previous)
             case "pairs":
                 result = pairs(read(a.manifest))
             case "calibrate":
