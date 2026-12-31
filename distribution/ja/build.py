@@ -16,9 +16,11 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
 
-def build(dest):
+def build(dest, channel=None):
+    if channel is not None and not re.fullmatch("[0-9a-f]{32}", channel):
+        raise ValueError("Invalid Japanese channel ID")
     revision = git("rev-parse", "HEAD").decode().strip()
-    names = ["distribution/ja/AGENTS.md", "distribution/app/mpi_refs.py", "LICENSE", "references/workflows/chinese-to-japanese.md"]
+    names = ["distribution/updates/mpi_update.py", "distribution/ja/AGENTS.md", "distribution/app/mpi_refs.py", "LICENSE", "references/workflows/chinese-to-japanese.md"]
     for name in git("ls-tree", "-r", "--name-only", revision, "--", SKILL).decode().splitlines():
         if re.fullmatch(r"SKILL\.md|agents/openai\.yaml|scripts/[a-z_]+\.py|references/[a-z-]+\.md|"
                         r"assets/(manual-20261225\.docx|glossary-20261226\.xlsx)|"
@@ -30,7 +32,10 @@ def build(dest):
             raw = git("show", f"{revision}:{name}")
             if re.search(rb"/Users/[^/\s]+/|sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|BEGIN .*PRIVATE KEY", raw):
                 raise ValueError(name)
-            target = {"distribution/ja/AGENTS.md": "AGENTS.md",
+            if name == "distribution/updates/mpi_update.py" and channel:
+                raw = raw.replace(b"@JA_CHANNEL@", channel.encode())
+            target = {"distribution/updates/mpi_update.py": SKILL + "scripts/mpi_update.py",
+                      "distribution/ja/AGENTS.md": "AGENTS.md",
                       "distribution/app/mpi_refs.py": SKILL + "scripts/mpi_refs.py"}.get(name, name)
             z.writestr(zipfile.ZipInfo(target), raw, compress_type=zipfile.ZIP_DEFLATED)
     archive = data.getvalue()
@@ -45,4 +50,4 @@ def build(dest):
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]))
+    build(Path(sys.argv[1]), sys.argv[2])

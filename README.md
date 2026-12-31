@@ -6,6 +6,8 @@
 
 **中译日** 使用独立的 `$mpi-translate-ja` 技能。通过专用链接安装，随包提供[日语组审定手册](codex-skills/mpi-translate-ja/assets/manual-20261225.docx)及[中日术语与读音表](codex-skills/mpi-translate-ja/assets/glossary-20261226.xlsx)。公开副本已移除作者信息和本机路径。新译默认 C＋OMP＋DeepSeek，主译与润色由 OMP 分别执行，Codex、DeepSeek 和 Sakana 独立复核与试读。见[日译安装说明](distribution/ja/README.md)。
 
+中译法、中译日安装新版后，新任务自动检查[签名正式版](distribution/updates/README.md)，续做沿用原任务版本。
+
 ## 法语一键安装
 
 打开 Codex，新建对话，复制这段话。更新版本时使用同一段话。
@@ -23,7 +25,7 @@
 **供 Codex 执行**
 
 1. 检查 Git 和 Python 3.12（含 venv、pip）。优先用现有工具或 Codex 自带解释器，缺少时用官方来源或系统包管理器补齐，不替换系统默认 Python。使用能运行本地命令的 Codex 客户端。
-2. 在全新临时目录用 HTTPS 按原始字节下载 [install_fr.py](https://raw.githubusercontent.com/zhi12458/mpi-translations/main/install_fr.py)，核对 SHA-256 为 `2f7f30786dc88da8e4da50b09cc035ce07fd44eb61c5f33861617fdd544770ad`。不符则停止，刷新主分支说明核实版本。用 Python 3.12 运行 `-X utf8 -B install_fr.py`。安装器会从公开主分支稀疏下载法语目录，校验两份资料，建立虚拟环境，运行回归测试及离线演练。无需子模块，无需克隆书稿和译稿。
+2. 在全新临时目录用 HTTPS 按原始字节下载 [install_fr.py](https://raw.githubusercontent.com/zhi12458/mpi-translations/main/install_fr.py)，核对 SHA-256 为 `add560df083a81c20c8ce8da807ef423ab52f1b7e9875fece73ad6de459bf17f`。不符则停止，刷新主分支说明核实版本。用 Python 3.12 运行 `-X utf8 -B install_fr.py`。安装器会从公开主分支稀疏下载法语目录，校验两份资料，建立虚拟环境，运行回归测试及离线演练。无需子模块，无需克隆书稿和译稿。
 3. 从输出定位“交付样例”。用可用的 Word 或 LibreOffice 渲染三稿，逐页核对中文、法语重音、页眉、分页和编号。缺字按[字体检查](codex-skills/mpi-translate-fr/references/word.md)处理。无渲染器时先尝试 Codex 自带工具，仍不可用须明确报告。核对会话是否支持不继承历史的独立角色，不能把 CLI 参数探测当成真实译审通过。
 4. 默认检查 OMP 功能，沿用兼容版本。未找到时按系统和架构下载 Oh My Pi 官方最新稳定版，核对 SHA-256 后安装在用户目录 `.mpi-fr/bin`。不固定 OMP、GPT 版本或推理强度。核对 Codex 与 OMP 登录及模型权限，DeepSeek 凭据保留在本机。仅明确要求纯 C 时加 `--without-omp`。安装和离线演练不发送稿件。
 5. 告知用户新开对话使用 `$mpi-translate-fr`。若暂未发现，重启 Codex 后查看用户目录下的 `.agents/skills/mpi-translate-fr/SKILL.md`。与另一来源的同名技能冲突时保留原件，并报告位置。

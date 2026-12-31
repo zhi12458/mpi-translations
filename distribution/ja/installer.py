@@ -13,10 +13,11 @@ import tempfile
 import venv
 import zipfile
 
+FLOW = 1
 NAME = "mpi-translate-ja"
 REL = Path("codex-skills") / NAME
 PY = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
-REQUIREMENTS = ("python-docx==1.2.0", "keyring==25.7.0")
+REQUIREMENTS = ("cryptography>=44", "python-docx==1.2.0", "keyring==25.7.0")
 
 
 def entry(version):
@@ -26,6 +27,10 @@ def entry(version):
 ---
 
 # MPI 中文译日语
+
+每篇先定位独立任务目录 TASK（续做沿用原目录），在读取下方流程和原稿前自动执行一次：
+`"{version / 'env' / PY}" -I -X utf8 -B "{skill / 'scripts/mpi_update.py'}" ja "TASK"`
+续做追加 --resume。将 TASK 换为实际任务目录。只使用返回的 entry、skill 和 python 路径。若入口不同，立即读取返回的 entry.md 并按其完整流程继续本篇，无需重开对话，不重复检查。更新失败 fallback 时明确提醒并沿用已验证旧版。legacy 表示升级前已有任务，按原记录找到保留的旧版本，不联网更换；无法确认时先核实。不得删除或改写本篇流程记录。未通过版本核验时暂停。更新检查不发送正文、凭据或工作目录。
 
 完整阅读以下日译技能与日语组工作流。安装根目录为 `{version}`，仅用于读取程序。
 - 技能 SK 为 `{skill}`，先读 SK/SKILL.md 和 SK/references/run.md。
@@ -79,7 +84,8 @@ def install(home, payload, digest, *, with_omp=False):
     old = active(home, base, dest)
     base.mkdir(mode=0o700, exist_ok=True)
     key = hashlib.sha256((digest + repr(REQUIREMENTS)).encode()).hexdigest()
-    reuse = (old and (old / "env" / PY).is_file() and (old / "id").read_text() == key
+    reuse = (old and (old / "flow.json").is_file()
+             and (old / "flow.json").read_text() == '{"sequence":%d}' % FLOW and (old / "env" / PY).is_file() and (old / "id").read_text() == key
              and (old / "entry.md").read_bytes() == entry(old)
              and all((old / p).is_file() and (old / p).read_bytes() == data for p, data in files.items()))
     with ExitStack() as cleanup:
@@ -99,12 +105,14 @@ def install(home, payload, digest, *, with_omp=False):
             venv.EnvBuilder(with_pip=True).create(version / "env")
             run("-m", "pip", "install", "--disable-pip-version-check", "--only-binary=:all:", *REQUIREMENTS)
         run("-m", "pip", "check")
+        run("-I", scripts / "mpi_update.py", "--help")
         if with_omp:
             run(scripts / "omp_ja.py", "--install")
         sample = Path(tempfile.mkdtemp(prefix="demo-", dir=base))
         cleanup.callback(shutil.rmtree, sample, ignore_errors=True)
         run(scripts / "check_install.py", "--demo", sample / "样稿")
         if not reuse:
+            (version / "flow.json").write_text('{"sequence":%d}' % FLOW, encoding="ascii")
             (version / "id").write_text(key, encoding="ascii")
             (version / "entry.md").write_bytes(entry(version))
             dest.parent.mkdir(parents=True, exist_ok=True)

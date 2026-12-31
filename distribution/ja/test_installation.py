@@ -48,6 +48,11 @@ def check(tmp):
             else:
                 raise AssertionError("self-check failure ignored")
         assert dest.read_bytes() == before
+        if os.environ.get("MPI_TEST_OMP") == "1":
+            sys.path.insert(0, str(ROOT / "distribution/updates"))
+            from test_updates import exercise
+            exercise(home, "ja", setup.read_bytes())
+            dest.write_bytes(before)
         # Simulate an upgrade and verify the prior release still works on rollback.
         (first / "id").write_text("old-release", encoding="ascii")
         upgraded = install(home, payload, digest)

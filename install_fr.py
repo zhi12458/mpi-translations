@@ -10,10 +10,11 @@ import sys
 import tempfile
 import venv
 
+FLOW = 1
 NAME = "mpi-translate-fr"
 REL = Path("codex-skills") / NAME
 SOURCE = Path(__file__).resolve().parent / REL
-REQUIREMENTS = ["python-docx==1.2.0", "openpyxl==3.1.5"]
+REQUIREMENTS = ["cryptography>=44", "python-docx==1.2.0", "openpyxl==3.1.5"]
 PYTHON = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
 ENV = {**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
 for key in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
@@ -35,6 +36,11 @@ def package_files(src):
         yield Path("scripts/mpi_refs.py"), updater.read_bytes()
     elif not (src / "scripts/mpi_refs.py").is_file():
         raise FileNotFoundError("缺少资料更新器")
+    workflow = src.parents[1] / "distribution/updates/mpi_update.py"
+    if workflow.is_file():
+        yield Path("scripts/mpi_update.py"), workflow.read_bytes()
+    elif not (src / "scripts/mpi_update.py").is_file():
+        raise FileNotFoundError("缺少流程更新器")
     for folder, pattern in (("scripts", "*.py"), ("tests", "*.py"), ("references", "*.md"),
                             ("assets", "*.xlsx"), ("assets", "*.pdf")):
         files.extend(sorted((src / folder).glob(pattern)))
@@ -51,6 +57,10 @@ def entry(version):
 ---
 
 # MPI 中文译法语
+
+每篇先定位独立任务目录 RUN（续做沿用原目录），在读取下方流程和原稿前自动执行一次：
+`"{version / 'env' / PYTHON}" -I -X utf8 -B "{sk / 'scripts/mpi_update.py'}" fr "RUN"`
+续做追加 --resume。将 RUN 换为实际任务目录。只使用返回的 entry、skill 和 python 路径。若入口不同，立即读取返回的 entry.md 并按其完整流程继续本篇，无需重开对话，不重复检查。更新失败 fallback 时明确提醒并沿用已验证旧版。legacy 表示升级前已有任务，按原记录找到保留的旧版本，不联网更换；无法确认时先核实。不得删除或改写本篇流程记录。未通过版本核验时暂停。更新检查不发送正文、凭据或工作目录。
 
 请先完整读取 `{sk / 'SKILL.md'}` 与其 references/local.md，默认按 C＋OMP＋DeepSeek 执行。仅在用户明确指定纯 C 时采用纯 C。
 OMP 与 GPT 不锁版本。运行 SK/scripts/omp_fr.py 获取实际路径。先核实所需模型、OMP、外发授权及额度，缺项时说明并保留进度，不自动降级。
@@ -93,7 +103,8 @@ def install(home, source=SOURCE, *, with_omp=False):
     digest.update(repr(REQUIREMENTS).encode())
     key = digest.hexdigest()
     base.mkdir(parents=True, exist_ok=True)
-    reuse = (old and (old / "env" / PYTHON).is_file() and (old / "id").read_text() == key
+    reuse = (old and (old / "flow.json").is_file()
+             and (old / "flow.json").read_text() == '{"sequence":%d}' % FLOW and (old / "env" / PYTHON).is_file() and (old / "id").read_text() == key
              and dict(package_files(old / REL)) == files and (old / "entry.md").read_bytes() == entry(old))
     # Virtual environments are not relocatable. Only switch the entry after all checks.
     with ExitStack() as cleanup:
@@ -111,10 +122,12 @@ def install(home, source=SOURCE, *, with_omp=False):
                 path.write_bytes(data)
             venv.EnvBuilder(with_pip=True).create(version / "env")
             run(py, "-m", "pip", "install", "--disable-pip-version-check", "--only-binary=:all:", *REQUIREMENTS)
+        run(py, "-I", "-B", sk / "scripts/mpi_update.py", "--help")
         if with_omp:
             run(py, "-B", sk / "scripts/omp_fr.py", "--install")
         run(py, "-B", sk / "scripts/check_install.py", "--demo", samples)
         if not reuse:
+            (version / "flow.json").write_text('{"sequence":%d}' % FLOW, encoding="ascii")
             (version / "id").write_text(key, encoding="ascii")
             (version / "entry.md").write_bytes(entry(version))
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -150,7 +163,7 @@ if __name__ == "__main__":
             repo = Path(temp) / "mpi"
             run("git", "clone", "-c", "core.autocrlf=false", "--sparse", "--depth=1",
                 "--filter=blob:none", "--branch=main", "https://github.com/zhi12458/mpi-translations.git", repo)
-            run("git", "-C", repo, "sparse-checkout", "set", REL.as_posix(), "distribution/app")
+            run("git", "-C", repo, "sparse-checkout", "set", REL.as_posix(), "distribution/app", "distribution/updates")
             if (repo / "install_fr.py").read_bytes() != Path(__file__).read_bytes():
                 raise RuntimeError("安装器与当前主分支不一致，请重新下载")
             install(Path.home(), repo / REL, with_omp=enhanced)

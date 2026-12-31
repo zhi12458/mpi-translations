@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from install_fr import NAME, REL, SOURCE, install
+from install_fr import FLOW, NAME, REL, SOURCE, install
 
 
 class InstallationTest(unittest.TestCase):
@@ -22,6 +22,9 @@ class InstallationTest(unittest.TestCase):
             (source.parents[1] / shared).parent.mkdir(parents=True)
             shutil.copyfile(SOURCE.parents[1] / shared, source.parents[1] / shared)
             shutil.copyfile(SOURCE.parents[1] / "LICENSE", source.parents[1] / "LICENSE")
+            update = Path("distribution/updates/mpi_update.py")
+            (source.parents[1] / update).parent.mkdir(parents=True)
+            shutil.copyfile(SOURCE.parents[1] / update, source.parents[1] / update)
             entry = home / ".agents/skills" / NAME / "SKILL.md"
             with patch.dict(os.environ, CODEX_HOME=str(home / ".codex"), HOME=str(home), USERPROFILE=str(home)):
                 v1 = install(home, source)
@@ -48,6 +51,18 @@ class InstallationTest(unittest.TestCase):
                 self.assertIn(str(v2 / REL).encode(), entry.read_bytes())
                 self.assertEqual((v1 / "entry.md").read_bytes(), original)
                 self.assertIn("OMP 与 GPT 不锁版本".encode(), entry.read_bytes())
+                import io
+                from zipfile import ZipFile
+                sys.path.insert(0, str(SOURCE.parents[1] / "distribution/updates"))
+                from test_updates import exercise
+                buf = io.BytesIO()
+                with ZipFile(buf, "w") as archive:
+                    for path in source.parents[1].rglob("*"):
+                        if path.is_file():
+                            archive.write(path, path.relative_to(source.parents[1]).as_posix())
+                    installer = (SOURCE.parents[1] / "install_fr.py").read_bytes()
+                    archive.writestr("install_fr.py", installer.replace(f"FLOW = {FLOW}".encode(), f"FLOW = {FLOW+1}".encode(), 1))
+                exercise(home, "fr", buf.getvalue())
                 entry.write_bytes(original)
                 self.assertEqual(entry.read_bytes(), (v1 / "entry.md").read_bytes())
                 entry.write_bytes(b"custom")
