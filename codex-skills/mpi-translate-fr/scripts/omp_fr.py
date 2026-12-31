@@ -1,7 +1,6 @@
 """Probe Oh My Pi capabilities and install a verified stable binary if missing."""
 import argparse
 import hashlib
-import json
 import os
 from pathlib import Path
 import platform
@@ -37,21 +36,20 @@ def download(destination):
     if not machine or system not in ("windows", "darwin"):
         raise ValueError("请先安装本平台的 Oh My Pi")
     name = f"omp-{system}-{machine}" + (".exe" if system == "windows" else "")
-    repo = "can1357/oh-my-pi"
-    with urlopen(f"https://api.github.com/repos/{repo}/releases/latest", timeout=45) as f:
-        release = json.load(f)
-    asset, = [a for a in release["assets"] if a["name"] == name]
-    url = asset["browser_download_url"]
-    if (not url.startswith(f"https://github.com/{repo}/releases/download/")
-            or not re.fullmatch(r"sha256:[0-9a-f]{64}", asset.get("digest") or "")):
-        raise ValueError("官方 OMP 下载地址或摘要无效")
+    base = "https://github.com/can1357/oh-my-pi/releases/latest/download/"
+    with urlopen(base + "SHA256SUMS.txt", timeout=45) as f:
+        lines = f.read().decode("utf-8").splitlines()
+    matches = [parts[0] for line in lines if len(parts := line.split()) == 2 and parts[1] == name]
+    if len(matches) != 1 or not re.fullmatch(r"[0-9a-f]{64}", matches[0]):
+        raise ValueError("无法从 OMP 官方清单确认唯一的安装文件摘要")
+    url = base + name
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
         path = Path(tmp) / destination.name
         with urlopen(url, timeout=180) as response, path.open("xb") as out:
             shutil.copyfileobj(response, out)
         with path.open("rb") as file:
-            if "sha256:" + hashlib.file_digest(file, "sha256").hexdigest() != asset["digest"]:
+            if hashlib.file_digest(file, "sha256").hexdigest() != matches[0]:
                 raise ValueError("OMP 下载校验失败")
         path.chmod(0o700)
         check(path)
