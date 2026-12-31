@@ -1,4 +1,5 @@
 """User-level MPI French installer. Run with Python 3.12, either alone or in a checkout."""
+import argparse
 import hashlib
 import os
 from pathlib import Path
@@ -52,7 +53,7 @@ def entry(version):
 # MPI 中文译法语
 
 请先完整读取 `{sk / 'SKILL.md'}` 与其 references/local.md，默认按 C＋OMP＋DeepSeek 执行。仅在用户明确指定纯 C 时采用纯 C。
-先核实所需模型、OMP、外发授权及额度，缺项时说明并保留进度，不自动降级。
+OMP 与 GPT 不锁版本。运行 SK/scripts/omp_fr.py 获取实际路径。先核实所需模型、OMP、外发授权及额度，缺项时说明并保留进度，不自动降级。
 此版本的项目根目录为 `{version}`。操作命令中 PY 使用 `{version / 'env' / PYTHON}`，
 SK 使用 `{sk}`。先以该解释器加 -X utf8 -B 运行 SK/scripts/check_install.py。
 新任务在定版前，用 PY 执行 SK/scripts/mpi_refs.py fr RUN SK/assets，RUN 为新工作目录，JOB 为 RUN/work。
@@ -79,7 +80,7 @@ def active(home, base, dest):
     raise FileExistsError(f"已有其他来源或经过编辑的技能，未覆盖 {dest}")
 
 
-def install(home, source=SOURCE):
+def install(home, source=SOURCE, *, with_omp=False):
     if sys.version_info[:2] != (3, 12):
         raise RuntimeError("请使用 Python 3.12，需包含 venv 和 pip")
     base = home / ".mpi-fr"
@@ -110,6 +111,8 @@ def install(home, source=SOURCE):
                 path.write_bytes(data)
             venv.EnvBuilder(with_pip=True).create(version / "env")
             run(py, "-m", "pip", "install", "--disable-pip-version-check", "--only-binary=:all:", *REQUIREMENTS)
+        if with_omp:
+            run(py, "-B", sk / "scripts/omp_fr.py", "--install")
         run(py, "-B", sk / "scripts/check_install.py", "--demo", samples)
         if not reuse:
             (version / "id").write_text(key, encoding="ascii")
@@ -129,13 +132,18 @@ def install(home, source=SOURCE):
                     staged.replace(dest / "SKILL.md")
         cleanup.pop_all()
     print("已核验" if reuse else "已安装", NAME, key[:12], dest)
+    if old and not reuse:
+        print("旧版已保留，回退入口", old / "entry.md")
     print("新开 Codex 对话，输入 $mpi-translate-fr")
     return version
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--without-omp", action="store_true", help="仅纯 C 用户可跳过 OMP")
+    enhanced = not parser.parse_args().without_omp
     if SOURCE.is_dir():
-        install(Path.home())
+        install(Path.home(), with_omp=enhanced)
     else:
         # Download only the French subtree. No GitHub login or submodules.
         with tempfile.TemporaryDirectory() as temp:
@@ -145,4 +153,4 @@ if __name__ == "__main__":
             run("git", "-C", repo, "sparse-checkout", "set", REL.as_posix(), "distribution/app")
             if (repo / "install_fr.py").read_bytes() != Path(__file__).read_bytes():
                 raise RuntimeError("安装器与当前主分支不一致，请重新下载")
-            install(Path.home(), repo / REL)
+            install(Path.home(), repo / REL, with_omp=enhanced)

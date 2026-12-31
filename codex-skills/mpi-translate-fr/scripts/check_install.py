@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 
+import omp_fr
 import docx
 import openpyxl
 
@@ -48,8 +49,10 @@ def main():
         support = probe.returncode == 0 and all(flag in probe.stdout for flag in
             (b"--ephemeral", b"--sandbox", b"--no-read-memories", b"--skip-git-repo-check"))
     print("Codex 独立会话 CLI 参数检查", "支持" if support else "未确认，请核实当前客户端的独立会话能力")
-    omp = shutil.which("omp")
-    print("OMP 命令", "已发现" if omp else "未发现，默认流程需要单独准备 OMP")
+    try:
+        print("OMP 路径及版本", *omp_fr.runtime())
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print("OMP 尚不可用，默认流程需补齐", error)
     print("默认 C＋OMP＋DeepSeek。请另核对模型权限、DeepSeek 本机凭据、额度及稿件授权。")
     print("未调用模型。真实会话隔离、语言质量、Word 逐页版面及人工审定须另验。")
 

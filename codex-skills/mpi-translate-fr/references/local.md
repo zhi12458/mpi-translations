@@ -10,10 +10,12 @@
 |---|---|---|
 |source|deepseek / deepseek-flash / high|direct|
 |source_check、ds_bilingual、ds_back|deepseek / deepseek-v4-pro / max|direct|
-|draft、polish|openai / gpt-6.3-astra / medium|omp|
-|bilingual、back、两名 recheck、general、informed|openai / gpt-6.3-astra / medium|codex|
+|draft、polish|openai / 本次选定模型 / 本次推理强度|omp|
+|bilingual、back、两名 recheck、general、informed|openai / 本次选定模型 / 本次推理强度|codex|
 
-先核实可执行文件、模型权限和额度。每个角色独立会话，按实际返回封存。只发该角色指令和 input.json。OMP 在空目录通过标准输入运行 `omp -p --no-tools --no-session --no-context-files --no-skills --no-extensions --no-rules --no-title --offline --model openai/gpt-6.3-astra --thinking medium --mode json`。核对实际模型、终止状态、请求、响应及会话。DeepSeek 直连，不经 OMP。使用本机安全配置的凭据，例如 DEEPSEEK_API_KEY。每次只发一条用户消息，向 https://api.deepseek.com/chat/completions 指定表内 model、thinking.type=enabled 及 reasoning_effort。核实实际 model、请求标识和正常结束状态，留存不含密钥的请求与返回。使用 JSON 对象模式时，ds_back 可用 {"texte":[…]} 封装返回，仅把原数组存为 response.json，保留原始响应。Codex CLI 使用空工作目录、无历史、无工具的独立临时会话。区分请求参数与服务实际回传的字段。
+OMP 和 GPT 均不锁版本。新任务按当前登录和模型权限选定可用的 OpenAI 模型及推理强度。MODEL 为实际模型 ID（不含提供方前缀），EFFORT 为当前支持的强度。用 PY 执行 SK/scripts/omp_fr.py，按输出的绝对路径设置 OMP。若缺少可执行文件，使用 --install 安装官方最新稳定版。已有版本只检查所需参数，不自动替换。--offline 限制辅助服务，模型推理仍需网络。
+
+先核实可执行文件、模型权限和额度。每个角色独立会话，按实际返回封存。只发该角色指令和 input.json。OMP 在空目录通过标准输入运行 `"$OMP" -p --no-tools --no-session --no-context-files --no-skills --no-extensions --no-rules --no-title --offline --model "openai/$MODEL" --thinking "$EFFORT" --mode json`。将本次 OpenAI 请求的模型 ID、推理强度写入 settings.requested_model 和 settings.requested_effort，OMP 另记 settings.omp_version。核对实际模型、终止状态、请求、响应及会话。缺少所选模型时暂停，不静默更换。历史记录保留实际设置，不补写新字段。DeepSeek 直连，不经 OMP。使用本机安全配置的凭据，例如 DEEPSEEK_API_KEY。每次只发一条用户消息，向 https://api.deepseek.com/chat/completions 指定表内 model、thinking.type=enabled 及 reasoning_effort。核实实际 model、请求标识和正常结束状态，留存不含密钥的请求与返回。使用 JSON 对象模式时，ds_back 可用 {"texte":[…]} 封装返回，仅把原数组存为 response.json，保留原始响应。Codex CLI 使用空工作目录、无历史、无工具的独立临时会话。区分请求参数与服务实际回传的字段。
 
 - 在 JOB/records 下按角色名保存 source、source_check、draft、polish。basis.json 写入 `"paired_review":true`、`"edit_review":true`，按[跨轮核对](points.md)记录须持续查证的关系。初译绑定为 draft 版，polish 用 `--version draft`。仅修订时把指定底稿绑定为 draft，记录原稿来源，不补造初译，缺初译凭据时只交修订工作稿。
 - 每版按下文三份审校目录办理，另存同版 ds_bilingual（按 bilingual 量表独立核查）、back 和 ds_back（按 back 指令，各只见法文）。reconcile 收齐六份后统一核销，包括 deepseek.* 意见。decisions.json 追加 back_checks 对象，以全部段号为键，逐段写两份回译与中法核对结论，实错先修订再重审。段内折行不等于漏译。特查主导与构成、声闻与一般听众、依正不二、历史传播与当代倡议的时间关系，以及引号、专名和并列项。

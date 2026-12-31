@@ -43,6 +43,22 @@ class EnhancedFrenchTests(unittest.TestCase):
                         settings={"runtime": runtime or ("direct" if ds else "codex")})
         record(self.job, path, identity, v)
 
+    def test_version_independent_roles(self):
+        from review_fr import check_runtime
+        for role, runtime in (("draft", "omp"), ("polish", "omp"), ("back", "codex"),
+                              ("recheck", "codex"), ("general", "codex")):
+            for model, effort in (("gpt-next", "high"), ("another-openai-id", "low")):
+                identity = dict(provider="openai", model=model, effort=effort,
+                                settings=dict(runtime=runtime, requested_model=model,
+                                              requested_effort=effort, omp_version="any"))
+                check_runtime(self.job, role, identity)
+                for bad in (dict(model="other"), dict(effort=""), dict(provider="other")):
+                    with self.assertRaises(ValueError):
+                        check_runtime(self.job, role, dict(identity, **bad))
+        with self.assertRaises(ValueError):
+            check_runtime(self.job, "source", dict(provider="deepseek", model="other",
+                          effort="high", settings={"runtime": "direct"}))
+
     def test_no_fallback(self):
         with self.assertRaisesRegex(ValueError, "执行方式"):
             self.seal("draft", "codex")

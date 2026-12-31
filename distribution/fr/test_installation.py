@@ -23,7 +23,7 @@ class InstallationTest(unittest.TestCase):
             shutil.copyfile(SOURCE.parents[1] / shared, source.parents[1] / shared)
             shutil.copyfile(SOURCE.parents[1] / "LICENSE", source.parents[1] / "LICENSE")
             entry = home / ".agents/skills" / NAME / "SKILL.md"
-            with patch.dict(os.environ, CODEX_HOME=str(home / ".codex")):
+            with patch.dict(os.environ, CODEX_HOME=str(home / ".codex"), HOME=str(home), USERPROFILE=str(home)):
                 v1 = install(home, source)
                 self.assertTrue((v1 / REL / "LICENSE").is_file())
                 self.assertEqual(install(home, source), v1)
@@ -43,10 +43,13 @@ class InstallationTest(unittest.TestCase):
                 workbook.write_bytes(saved)
                 with (source / "SKILL.md").open("a", encoding="utf-8") as stream:
                     stream.write("\nUpdated\n")
-                v2 = install(home, source)
+                v2 = install(home, source, with_omp=True)
                 self.assertNotEqual(v1, v2)
                 self.assertIn(str(v2 / REL).encode(), entry.read_bytes())
                 self.assertEqual((v1 / "entry.md").read_bytes(), original)
+                self.assertIn("OMP 与 GPT 不锁版本".encode(), entry.read_bytes())
+                entry.write_bytes(original)
+                self.assertEqual(entry.read_bytes(), (v1 / "entry.md").read_bytes())
                 entry.write_bytes(b"custom")
                 with self.assertRaises(FileExistsError):
                     install(home, source)

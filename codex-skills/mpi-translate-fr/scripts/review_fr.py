@@ -31,7 +31,13 @@ def check_runtime(job, role, identity):
     elif role in ("source_check", *EXTRA):
         expected = ("deepseek", "deepseek-v4-pro", "max")
     else:
-        expected = ("openai", "gpt-6.3-astra", "medium")
+        model, effort = identity.get("model"), identity.get("effort")
+        settings = identity["settings"]
+        if (not present(model) or not present(effort)
+                or settings.get("requested_model", model) != model
+                or settings.get("requested_effort", effort) != effort):
+            raise ValueError(f"{role} 实际模型或推理强度缺失或与本次请求不同")
+        expected = ("openai", model, effort)
     runtime = "omp" if role in ("draft", "polish") else (
         "direct" if expected[0] == "deepseek" else "codex")
     if (tuple(identity[k] for k in IDENTITY[:3]) != expected
