@@ -41,7 +41,7 @@ manual-20261225.docx 和 glossary-20261226.xlsx。将该术语表传给 prepare.
 在工作记录中另列实际翻译手册和评分底本的摘要。不得把评分底本标成新版手册。
 已有 mpi-references 的任务用相同命令核对原版，旧任务无快照则沿用原记录，不补绑新资料。
 如提示远端未确认，告知使用的本机版本。校验失败停止，不绕过评审。
-已有任务保留对应版本、实际授权及工作记录。日译默认标准翻译。用户原稿及译稿放在用户指定的工作区，
+已有任务保留对应版本、实际授权及工作记录。新译默认 C＋OMP＋DeepSeek，实际 OMP 与 GPT 版本不限，主译与润色均用本次选定模型和推理强度。用户原稿及译稿放在用户指定的工作区，
 每篇独立目录。需要补充凭据时运行 SK/scripts/credentials_ja.py --configure，仅在本机密码框输入。
 发送材料前确认范围和两家服务各自的请求上限。未授权只准备本地材料。不得把离线自检当作真实译审。
 只有所有独立审校通过才能标为 AI-reviewed draft，具名佛法审定者核准该版日文后才能定稿。
@@ -64,7 +64,7 @@ def active(home, base, dest):
     raise FileExistsError(f"已有同名或人工编辑的技能，未覆盖 {dest}")
 
 
-def install(home, payload, digest):
+def install(home, payload, digest, *, with_omp=False):
     if sys.version_info < (3, 11):
         raise RuntimeError("请使用 Python 3.11 或以上版本，推荐 3.12")
     archive = base64.b64decode(payload, validate=True)
@@ -99,6 +99,8 @@ def install(home, payload, digest):
             venv.EnvBuilder(with_pip=True).create(version / "env")
             run("-m", "pip", "install", "--disable-pip-version-check", "--only-binary=:all:", *REQUIREMENTS)
         run("-m", "pip", "check")
+        if with_omp:
+            run(scripts / "omp_ja.py", "--install")
         sample = Path(tempfile.mkdtemp(prefix="demo-", dir=base))
         cleanup.callback(shutil.rmtree, sample, ignore_errors=True)
         run(scripts / "check_install.py", "--demo", sample / "样稿")
@@ -126,9 +128,10 @@ def install(home, payload, digest):
 def main(payload, digest, revision):
     parser = argparse.ArgumentParser()
     parser.add_argument("--configure", action="store_true", help="安装后在系统密码框内补充缺失的密钥")
+    parser.add_argument("--with-omp", action="store_true", help="检查已有 OMP，缺少时安装官方稳定版")
     args = parser.parse_args()
     print("MPI 日译", revision)
-    version = install(Path.home(), payload, digest)
+    version = install(Path.home(), payload, digest, with_omp=args.with_omp)
     if args.configure:
         subprocess.run([version / "env" / PY, "-E", "-s", "-X", "utf8", "-B",
                         version / REL / "scripts/credentials_ja.py", "--configure"], check=True)

@@ -4,6 +4,10 @@
 
 ## 开始前
 
+新译默认 C＋OMP＋DeepSeek。先执行 `"$PY" "$S/omp_ja.py"` 检查 Oh My Pi，缺少时加 --install。已有版本只检查所需能力，不替换。缺少时按操作系统和架构下载官方最新稳定版并验证发布摘要，放在用户目录 .mpi-ja/bin。需另行确认 OpenAI 登录及所选模型可用性，--offline 只限制辅助服务，译写仍联网。不要传入英文或非本次资料，除非其用途和范围已单独确认。
+
+MODEL 使用本次 Codex 与 OMP 的 OpenAI 共同可用的实际模型 ID（不加提供方前缀），EFFORT 使用本次支持的推理强度，不锁定 GPT 或 OMP 版本。先检查请求与实际模型。模型不符、缺权限或会话未隔离则停止，不自动回退。OMP 在独立空目录读取标准输入，禁用工具与上下文发现。初译和对照润色分别保存在 omp/draft、omp/polish，后者按原 assemble 校验段号、文本和注音后送审。保留两个会话及输入输出摘要。新任务不得混用旧版证据。旧版续做或明确要求直接主译时仅在 draft 追加 --writer direct。其余阶段不经 OMP，仍需两份全文回译、独立审校、评分、核销及两类盲读。
+
 先按[三种模式](modes.md)确定用途。新任务运行 `prepare.py --output-mode work` 时默认 `--mode standard`，可选 `focused` 或 `research`。选项记录在 `work/mode.json`，不授予外发权限。续跑时省略该选项，旧任务保留原题及原有验收方式。
 
 按 [prepare.md](prepare.md) 准备 `inputs/` 和 `work/selection.json`。优先用已确认的人工审定版本。英文参考须有匹配的哈希和审定范围，局部审定的文件用明确段号限定范围；缺失或版本不符时不附英文继续中文流程。新任务需单独取得实际授权。勿将本例的服务、上限或试译范围默认套用。
@@ -34,7 +38,7 @@ run_mpi_ja_phase() {
 run_mpi_ja_phase split # 有匹配的已审英文时追加 --english "$EN_DOCX"
 "$PY" "$S/stages.py" "$ROOT" segment-review
 run_mpi_ja_phase close
-run_mpi_ja_phase draft --version v1
+run_mpi_ja_phase draft --version v1 --writer omp
 ```
 
 Codex 按语义边界组合原文的连续子句，不改变字词。`｜` 是可读拆分提示。检查语言角色、引用边界及英文对应，若编号输出有误，用证据记录定位修复，保留原始输出，再调用 semantics.materialize 生成拆分与校验文件。拆分复核只发原中文、相关术语、中文约束和改动项。用原 T1-Codex 校验器分别核查 draft 和 review 两阶段，真实会话标识及原文哈希必须匹配。

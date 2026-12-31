@@ -237,10 +237,11 @@ def revision_notes(root, previous, version, prior, rows):
 
 
 def draft_questions(root, rows):
-    path = root / "codex/draft/output.json"
-    if not path.is_file():
-        return []
-    notes = json.loads(path.read_bytes()).get("notes", [])
+    notes = []
+    for name in ("codex/draft", "omp/draft", "omp/polish"):
+        path = root / name / "output.json"
+        if path.is_file():
+            notes.extend(json.loads(path.read_bytes()).get("notes", []))
     by_note = defaultdict(dict)
     ids = {x["id"] for x in rows}
     for entry in notes:

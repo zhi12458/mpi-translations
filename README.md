@@ -4,7 +4,7 @@
 
 **中译法支持 Windows 和 macOS。** 已登录 Codex 的用户可以直接复制下方提示词。下载公开资料无需 GitHub 账号。默认流程为 **C＋OMP＋DeepSeek**。OMP 分别启动两次独立的 Codex 初译和润色会话。DeepSeek 分析和复核中文，再与 Codex 各自审校、盲回译。Codex 另做两次独立复审和两类法语试读。默认不调用 MITRA。
 
-**中译日** 使用独立的 `$mpi-translate-ja` 技能。通过专用链接安装，随包提供[日语组审定手册](codex-skills/mpi-translate-ja/assets/manual-20261225.docx)及[中日术语与读音表](codex-skills/mpi-translate-ja/assets/glossary-20261226.xlsx)。公开副本已移除作者信息和本机路径。完整流程使用 Codex、DeepSeek 和 Sakana。见[日译安装说明](distribution/ja/README.md)。
+**中译日** 使用独立的 `$mpi-translate-ja` 技能。通过专用链接安装，随包提供[日语组审定手册](codex-skills/mpi-translate-ja/assets/manual-20261225.docx)及[中日术语与读音表](codex-skills/mpi-translate-ja/assets/glossary-20261226.xlsx)。公开副本已移除作者信息和本机路径。新译默认 C＋OMP＋DeepSeek，主译与润色由 OMP 分别执行，Codex、DeepSeek 和 Sakana 独立复核与试读。见[日译安装说明](distribution/ja/README.md)。
 
 ## 法语一键安装
 

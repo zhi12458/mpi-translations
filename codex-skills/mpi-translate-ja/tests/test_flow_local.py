@@ -254,7 +254,15 @@ class TestLocalFlow(unittest.TestCase):
             return dict(rows=rows, decisions=[])
         self.fail(role)
 
-    def translate(self):
+    def test_omp_handoff(self):
+        import omp_ja
+        output = dict(rows=[dict(id=k, ja=t) for k,t in zip(IDS,JA)], ruby_terms=[], notes=[])
+        with patch.object(omp_ja, "translate", return_value=output) as call:
+            rows = self.translate("omp")
+            self.assertEqual([x["ja"] for x in rows], JA)
+            self.assertEqual(call.call_args.args[-1], IDS)
+
+    def translate(self, writer='direct'):
         root = self.root
         for role in ("analysis", "explain", "challenge"):
             stages.preflight(root, role)
@@ -262,7 +270,7 @@ class TestLocalFlow(unittest.TestCase):
         workflow.validator(root, "draft")
         stages.preflight(root, "segment-review")
         semantics.close_review(root)
-        return workflow.assemble(root, workflow.draft(root, *OPTIONS))
+        return workflow.assemble(root, workflow.draft(root, *OPTIONS, writer=writer))
 
     def review(self):
         root, v = self.root, self.root / "versions/v1"

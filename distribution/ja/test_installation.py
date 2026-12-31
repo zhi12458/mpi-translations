@@ -29,7 +29,8 @@ def check(tmp):
         else:
             raise AssertionError("damaged payload")
         assert not dest.exists()
-        first = install(home, payload, digest)
+        first = install(home, payload, digest, with_omp=os.environ.get('MPI_TEST_OMP') == '1')
+        assert 'C＋OMP＋DeepSeek' in dest.read_text(encoding='utf-8')
         assert first == install(home, payload, digest)
         assert dest.read_bytes() == (first / "entry.md").read_bytes()
         assert (first / "AGENTS.md").is_file()

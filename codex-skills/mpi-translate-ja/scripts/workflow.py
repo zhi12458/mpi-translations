@@ -70,7 +70,7 @@ def relation_hints(units, approved):
     return result
 
 
-def draft(root, model, effort, genre, audience, attempt="draft"):
+def draft(root, model, effort, genre, audience, attempt="draft", *, writer="omp"):
     src, analysis, decisions = ready(root)
     validator(root, "review")
     overview = load(root / "work/approved.json")
@@ -112,6 +112,13 @@ relations 按分界从1编号。逐项对回 protect 和 constraint，以原句�
             "rows": data,
         }
     ).decode()
+    if writer == "omp":
+        from omp_ja import translate
+        if (root / "codex/draft").exists():
+            raise ValueError("本任务已有直接主译记录，不能混用 OMP")
+        return translate(root, prompt, model, effort, [r["id"] for r in data])
+    if writer != "direct" or (root / "omp").exists():
+        raise ValueError("不可在同一任务内切换主译方式")
     return isolated(root / "codex" / attempt, "Japanese draft", prompt, model, effort)
 
 
@@ -302,6 +309,7 @@ def main():
     p.add_argument("--genre", default="开示")
     p.add_argument("--audience", default="普通日本读者，兼顾佛法学习者")
     p.add_argument("--english", type=Path)
+    p.add_argument("--writer", choices=("omp", "direct"), default="omp")
     p.add_argument("--version", default="v1")
     p.add_argument("--previous")
     p.add_argument("--only", nargs="+")
@@ -315,7 +323,7 @@ def main():
         close_review(root)
         validator(root, "review")
     elif a.stage == "draft":
-        data = draft(root, a.model, a.effort, a.genre, a.audience)
+        data = draft(root, a.model, a.effort, a.genre, a.audience, writer=a.writer)
         rows = assemble(root, data)
         dest = root / "versions" / a.version / "target.json"
         if dest.exists() and load(dest) != rows:
