@@ -10,14 +10,14 @@ import sys
 import tempfile
 import venv
 
-FLOW = 2
+FLOW = 3
 NAME = "mpi-translate-fr"
 REL = Path("codex-skills") / NAME
 SOURCE = Path(__file__).resolve().parent / REL
-REQUIREMENTS = ["python-pptx==1.0.2", "cryptography>=44", "python-docx==1.2.0", "openpyxl==3.1.5"]
+REQUIREMENTS = ["python-pptx==1.0.2", "cryptography>=44", "python-docx==1.2.0", "openpyxl==3.1.5", "keyring==25.7.0"]
 PYTHON = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
 ENV = {**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
-for key in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
+for key in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "DEEPSEEK_API_KEY"):
     ENV.pop(key, None)
 
 
@@ -72,6 +72,7 @@ def entry(version):
 OMP 与 GPT 不锁版本。运行 SK/scripts/omp_fr.py 获取实际路径。先核实所需模型、OMP、外发授权及额度，缺项时说明并保留进度，不自动降级。
 此版本的项目根目录为 `{version}`。操作命令中 PY 使用 `{version / 'env' / PYTHON}`，
 SK 使用 `{sk}`。先以该解释器加 -X utf8 -B 运行 SK/scripts/check_install.py。
+需要 DeepSeek 时用上述 PY 运行 `-I -X utf8 -B SK/scripts/credentials_fr.py --configure`，已有配置不弹窗。只在系统密码框输入，禁止在对话或命令中索取密钥。取消则保留进度，待补齐后继续。按 references/local.md 在直连程序内调用 credentials_fr.lookup()，不输出密钥。
 课程辅材、PPT、PPTX、XMind 先读 SK/references/formats.md 并按载体交付。新任务在定版前，用 PY 执行 SK/scripts/mpi_refs.py fr RUN SK/assets，RUN 为新工作目录，JOB 为 RUN/work。
 手册和术语一律使用返回目录的文件，terms.md 示例的 V3 和 HASH 改用该目录的工作簿及 version.json 对应的 SHA-256。
 手册更新时分别记录翻译手册与本机评分底本的摘要。续做时用相同命令核对 RUN/mpi-references，不会联网。无快照的历史任务使用原记录，禁止改绑。
@@ -161,9 +162,12 @@ def install(home, source=SOURCE, *, with_omp=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--without-omp", action="store_true", help="仅纯 C 用户可跳过 OMP")
-    enhanced = not parser.parse_args().without_omp
+    # The v1 and v2 background updater runs this installer with no flags.
+    parser.add_argument("--configure", action="store_true", help="缺少 DeepSeek 密钥时用系统密码框补齐")
+    options = parser.parse_args()
+    enhanced = not options.without_omp
     if SOURCE.is_dir():
-        install(Path.home(), with_omp=enhanced)
+        installed = install(Path.home(), with_omp=enhanced)
     else:
         # Download only the French subtree. No GitHub login or submodules.
         with tempfile.TemporaryDirectory() as temp:
@@ -173,4 +177,9 @@ if __name__ == "__main__":
             run("git", "-C", repo, "sparse-checkout", "set", REL.as_posix(), "distribution/app", "distribution/updates", "distribution/formats")
             if (repo / "install_fr.py").read_bytes() != Path(__file__).read_bytes():
                 raise RuntimeError("安装器与当前主分支不一致，请重新下载")
-            install(Path.home(), repo / REL, with_omp=enhanced)
+            installed = install(Path.home(), repo / REL, with_omp=enhanced)
+    if options.configure:
+        # Only this process may use a pre-existing DeepSeek environment variable.
+        args = [installed / "env" / PYTHON, "-I", "-X", "utf8", "-B",
+                installed / REL / "scripts/credentials_fr.py", "--configure"]
+        raise SystemExit(subprocess.run(args).returncode)

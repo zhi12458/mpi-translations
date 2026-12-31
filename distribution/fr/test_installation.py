@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from install_fr import FLOW, NAME, REL, SOURCE, install
+from install_fr import FLOW, NAME, REL, SOURCE, PYTHON, install
 
 
 class InstallationTest(unittest.TestCase):
@@ -31,7 +31,19 @@ class InstallationTest(unittest.TestCase):
                 v1 = install(home, source)
                 self.assertTrue((v1 / REL / "LICENSE").is_file())
                 self.assertEqual(install(home, source), v1)
-                self.assertEqual(len(list((home / ".mpi-fr").glob("demo-*/example/交付样例/*.docx"))), 6)
+                # Exercise the exact manual setup path. No real user key, vault or network check.
+                sample = "synthetic-credential-for-installation-test"
+                manual = subprocess.run(
+                    [sys.executable, "-I", "-X", "utf8", "-B", SOURCE.parents[1] / "install_fr.py",
+                     "--without-omp", "--configure"],
+                    env={**os.environ, "DEEPSEEK_API_KEY": sample}, capture_output=True, timeout=180)
+                self.assertNotIn(sample.encode(), manual.stdout + manual.stderr)
+                self.assertEqual(manual.returncode, 0, manual.stderr[-500:])
+                self.assertIn("沿用已有设置".encode(), manual.stdout)
+                self.assertIn("credentials_fr.py --configure".encode(), entry.read_bytes())
+                self.assertEqual(entry.read_bytes(), (v1 / "entry.md").read_bytes())
+                self.assertTrue((v1 / "env" / PYTHON).is_file())
+                self.assertEqual(len(list((home / ".mpi-fr").glob("demo-*/example/交付样例/*.docx"))), 9)
                 original = entry.read_bytes()
                 self.assertIn(str(v1 / REL).encode(), original)
                 self.assertIn("默认按 C＋OMP＋DeepSeek".encode(), original)
