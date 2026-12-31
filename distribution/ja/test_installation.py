@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import runpy
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -30,7 +31,21 @@ def check(tmp):
             raise AssertionError("damaged payload")
         assert not dest.exists()
         first = install(home, payload, digest, with_omp=os.environ.get('MPI_TEST_OMP') == '1')
-        assert 'C＋OMP＋DeepSeek' in dest.read_text(encoding='utf-8')
+        text = dest.read_text(encoding="utf-8")
+        assert "C＋OMP＋DeepSeek" in text
+        assert "幫我更換 API Key" in text and "帮我检查 API Key 是否有效" in text
+        assert text.index("mpi_keys.py") < text.index("mpi_update.py")
+        assert "ja PROVIDER" in text and "deepseek 或 sakana" in text
+        manager = first / SKILL / "scripts/mpi_keys.py"
+        sample = "synthetic-credential-for-installation-test"
+        for provider in ("deepseek", "sakana"):
+            status = subprocess.run(
+                [first / "env" / data["PY"], "-I", "-X", "utf8", "-B", manager, "ja", provider, "--status"],
+                env={**os.environ, "DEEPSEEK_API_KEY": sample, "SAKANA_API_KEY": sample},
+                capture_output=True, check=True, timeout=20)
+            assert "未联网验证".encode() in status.stdout
+            assert sample.encode() not in status.stdout + status.stderr
+        assert manager.read_bytes() == (ROOT / "distribution/app/mpi_keys.py").read_bytes()
         assert first == install(home, payload, digest)
         assert dest.read_bytes() == (first / "entry.md").read_bytes()
         assert (first / "AGENTS.md").is_file()
@@ -52,6 +67,14 @@ def check(tmp):
             sys.path.insert(0, str(ROOT / "distribution/updates"))
             from test_updates import exercise
             exercise(home, "ja", setup.read_bytes())
+            latest = dest.read_bytes()
+            try:
+                install(home, payload, digest)
+            except RuntimeError as exc:
+                assert "不降级" in str(exc)
+            else:
+                raise AssertionError("downgraded a newer release")
+            assert dest.read_bytes() == latest
             dest.write_bytes(before)
         # Simulate an upgrade and verify the prior release still works on rollback.
         (first / "id").write_text("old-release", encoding="ascii")

@@ -94,7 +94,7 @@ def build(mpi, strategy, out, channel=None):
         "references/workflows/xmind-translation.md",
     ]:
         files[name] = project_file(name)
-    for name in ["install.py", "mpi.py", "mpi_refs.py", "entry.md", "requirements.txt", "AGENTS.md"]:
+    for name in ["install.py", "mpi.py", "mpi_keys.py", "mpi_refs.py", "entry.md", "requirements.txt", "AGENTS.md"]:
         files[name] = (HERE / "app" / name).read_bytes()
     for name in ("mpi_formats.py", "mpi_mind.py", "mpi_slides.py", "mpi_handout.py", "mpi_sample.py", "formats.md"):
         files[name] = (HERE / "formats" / name).read_bytes()
@@ -104,7 +104,7 @@ def build(mpi, strategy, out, channel=None):
             raise ValueError("Invalid channel")
         updater = updater.replace(b"@EN_CHANNEL@", channel.encode())
     files["mpi_update.py"] = updater
-    files["flow.json"] = b'{"sequence":2}'
+    files["flow.json"] = b'{"sequence":3}'
     for name, data in files.items():
         if re.search(
             rb"(/Users/[^/\s]+/|sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY)",

@@ -4,6 +4,8 @@
 
 首次外发前，Codex 会说明本篇发送的内容、用途及 DeepSeek 和 Sakana 各自的请求次数上限。没有授权时只在本机准备资料。密钥只在系统密码框输入。
 
+检查或更换密钥无需附稿。新开对话说「帮我更换 API Key」或「帮我检查 API Key 是否有效」，选日语组的 DeepSeek 或 Sakana。详见[密钥管理](README.md#检查或更换-api-key)。
+
 ## 1　标准新译
 
 ```text

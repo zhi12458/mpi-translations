@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - distribution/app/mpi_keys.py
       - distribution/formats/**
       - distribution/updates/**
       - codex-skills/mpi-translate-ja/**

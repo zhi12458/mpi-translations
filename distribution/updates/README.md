@@ -12,6 +12,6 @@
 4. 法語提交獨立的 distribution/updates/fr.json 至 main。日語更新原有專用 Gist 的 ja.json。匿名讀回並驗簽，確認兩語種入口新稿和續做正常。回退時把修復版以更高序號重發。
 
 ```sh
-git archive -o "$OUT/mpi-fr-setup.zip" HEAD -- install_fr.py LICENSE codex-skills/mpi-translate-fr distribution/app/mpi_refs.py distribution/updates/mpi_update.py distribution/formats
+git archive -o "$OUT/mpi-fr-setup.zip" HEAD -- install_fr.py LICENSE codex-skills/mpi-translate-fr distribution/app/mpi_refs.py distribution/app/mpi_keys.py distribution/updates/mpi_update.py distribution/formats
 python -B distribution/updates/sign.py "$LANGUAGE" "$FLOW" "$URL" "$PACKAGE" > "$OUT/$LANGUAGE.json"
 ```

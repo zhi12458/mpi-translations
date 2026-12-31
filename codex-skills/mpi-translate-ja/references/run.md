@@ -12,7 +12,7 @@ MODEL 使用本次 Codex 与 OMP 的 OpenAI 共同可用的实际模型 ID（不
 
 按 [prepare.md](prepare.md) 准备 `inputs/` 和 `work/selection.json`。优先用已确认的人工审定版本。英文参考须有匹配的哈希和审定范围，局部审定的文件用明确段号限定范围；缺失或版本不符时不附英文继续中文流程。新任务需单独取得实际授权。勿将本例的服务、上限或试译范围默认套用。
 
-`authorization.json` 是本次授权的记录，不能用脚本生成代替用户许可。DeepSeek 使用 DEEPSEEK_API_KEY 或 macOS 钥匙串 mpi-deepseek-review，Sakana 使用 SAKANA_API_KEY 或个人 MPI 凭据目录下的 sakana-api-key.txt。不得显示凭据。每家直连官方服务，所有实际请求均按独立上限计数，包括失败、分批、重试。不经 OMP。仅本地模拟测试无需凭据。
+`authorization.json` 是本次授权的记录，不能用脚本生成代替用户许可。DeepSeek 和 Sakana 由 credentials_ja.lookup 按顺序取用相应环境变量（DEEPSEEK_API_KEY、SAKANA_API_KEY）、日译专用系统凭据（mpi-ja-deepseek、mpi-ja-sakana），最后才查询旧版 macOS 钥匙串 mpi-deepseek-review 或个人 MPI 凭据目录下的 sakana-api-key.txt。不得显示凭据。每家直连官方服务，所有实际请求均按独立上限计数，包括失败、分批、重试。不经 OMP。仅本地模拟测试无需凭据。
 
 以下为 Bash 或 Zsh 命令。用当前真实工作目录、模型、推理强度及材料类型设置变量，令 PY 指向可用的 Python。所有命令按顺序检查结果再继续。对较长的书分章建立选定范围，按同一项目汇总术语、目录与授权。不要为绕过额度复制任务目录。
 

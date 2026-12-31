@@ -56,6 +56,25 @@ class Sandbox(unittest.TestCase):
             "<!-- MPI-DISTRIBUTION-v1 -->\n{ROOT} {PYTHON}"
         )
 
+    def test_activated_key_management_precedes_translation(self):
+        template = Path(__file__).parent / "app/entry.md"
+        (self.bundle / "entry.md").write_bytes(template.read_bytes())
+        install.activate()
+        entry = self.dest.read_text(encoding="utf8")
+        header, instructions = entry.split("\n---\n", 1)
+        for request in ("幫我更換 API Key", "帮我更换 API Key",
+                        "幫我檢查 API Key 是否有效", "帮我检查 API Key 是否有效"):
+            self.assertIn(request, header)
+        management, _ = instructions.split("## 翻譯任務", 1)
+        self.assertIn(str(self.bundle), management)
+        self.assertIn(sys.executable, management)
+        for args in ("--status", "--check --confirm-online", "--replace --confirm-online"):
+            self.assertIn(f"P -I -X utf8 -B R/mpi_keys.py en deepseek {args}", management)
+        self.assertNotIn("mpi.py PROJECT start", management)
+        self.assertNotIn("--confirm-public-smoke", management)
+        self.vault.get_password.assert_not_called()
+        self.probe.assert_not_called()
+
     def test_conflicts_before_network_or_key_change(self):
         for folder in (".agents", ".codex", "custom"):
             with self.subTest(folder=folder):

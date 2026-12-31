@@ -18,9 +18,10 @@ class InstallationTest(unittest.TestCase):
             home = Path(td) / "新 用户"
             source = Path(td) / "src" / REL
             shutil.copytree(SOURCE, source)
-            shared = Path("distribution/app/mpi_refs.py")
-            (source.parents[1] / shared).parent.mkdir(parents=True)
-            shutil.copyfile(SOURCE.parents[1] / shared, source.parents[1] / shared)
+            for name in ("mpi_refs.py", "mpi_keys.py"):
+                shared = Path("distribution/app") / name
+                (source.parents[1] / shared).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(SOURCE.parents[1] / shared, source.parents[1] / shared)
             shutil.copyfile(SOURCE.parents[1] / "LICENSE", source.parents[1] / "LICENSE")
             shutil.copytree(SOURCE.parents[1] / "distribution/formats", source.parents[1] / "distribution/formats")
             update = Path("distribution/updates/mpi_update.py")
@@ -47,6 +48,18 @@ class InstallationTest(unittest.TestCase):
                 original = entry.read_bytes()
                 self.assertIn(str(v1 / REL).encode(), original)
                 self.assertIn("默认按 C＋OMP＋DeepSeek".encode(), original)
+                text = original.decode()
+                self.assertIn("幫我更換 API Key", text)
+                self.assertIn("帮我检查 API Key 是否有效", text)
+                self.assertLess(text.index("mpi_keys.py"), text.index("mpi_update.py"))
+                self.assertIn("fr deepseek", text)
+                manager = v1 / REL / "scripts/mpi_keys.py"
+                status = subprocess.run(
+                    [v1 / "env" / PYTHON, "-I", "-X", "utf8", "-B", manager, "fr", "deepseek", "--status"],
+                    env={**os.environ, "DEEPSEEK_API_KEY": sample}, capture_output=True, check=True, timeout=20)
+                self.assertIn("未联网验证".encode(), status.stdout)
+                self.assertNotIn(sample.encode(), status.stdout + status.stderr)
+                self.assertEqual(manager.read_bytes(), (SOURCE.parents[1] / "distribution/app/mpi_keys.py").read_bytes())
                 for name in ("scripts/points_fr.py", "references/points.md", "scripts/panel_fr.py"):
                     self.assertEqual((v1 / REL / name).read_bytes(), (source / name).read_bytes())
                 workbook = next((source / "assets").glob("*.xlsx"))
@@ -76,6 +89,10 @@ class InstallationTest(unittest.TestCase):
                     installer = (SOURCE.parents[1] / "install_fr.py").read_bytes()
                     archive.writestr("install_fr.py", installer.replace(f"FLOW = {FLOW}".encode(), f"FLOW = {FLOW+1}".encode(), 1))
                 exercise(home, "fr", buf.getvalue())
+                latest = entry.read_bytes()
+                with self.assertRaisesRegex(RuntimeError, "不降级"):
+                    install(home, source)
+                self.assertEqual(entry.read_bytes(), latest)
                 entry.write_bytes(original)
                 self.assertEqual(entry.read_bytes(), (v1 / "entry.md").read_bytes())
                 entry.write_bytes(b"custom")

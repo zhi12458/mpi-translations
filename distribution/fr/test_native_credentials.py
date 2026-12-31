@@ -11,6 +11,8 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "codex-skills/mpi-translate-fr/scripts"))
 import credentials_fr as credentials
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import mpi_keys
 
 
 SAMPLE = "mpi-ci-synthetic-input"
@@ -49,7 +51,7 @@ $win.Add_ContentRendered({{
 @unittest.skipUnless(os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
                      and os.environ.get("GITHUB_ACTIONS") == "true", "hosted CI only")
 class NativeCredentials(unittest.TestCase):
-    def run_dialog(self, cancel):
+    def run_dialog(self, cancel, operation=credentials.configure):
         def drive(cmd, **kwargs):
             cmd = list(cmd)
             if sys.platform == "darwin":
@@ -68,8 +70,41 @@ class NativeCredentials(unittest.TestCase):
             return result
 
         with patch.object(subprocess, "run", side_effect=drive) as runner:
-            credentials.configure()
+            result = operation()
             runner.assert_called_once()
+            return result
+
+    def test_three_groups_replace_and_check(self):
+        # Use the real system vault and UI. No provider receives even a test key.
+        for group, provider in [("en","deepseek"), ("fr","deepseek"), ("ja","deepseek"), ("ja","sakana")]:
+            with self.subTest(group=group, provider=provider):
+                service = "mpi-key-ci-" + uuid4().hex
+                pair = (service, mpi_keys.identity(group, provider)[1])
+                store = mpi_keys.vault()
+                self.assertIsNone(store.get_password(*pair))
+                with patch.object(mpi_keys, "identity", return_value=pair), \
+                        patch.dict(os.environ, DEEPSEEK_API_KEY="", SAKANA_API_KEY=""), \
+                        patch.object(mpi_keys, "verify") as verify:
+                    def replace():
+                        return mpi_keys.manage(group, provider, "replace", True)
+                    try:
+                        store.set_password(*pair, "previous-synthetic-value")
+                        self.assertNotEqual(self.run_dialog(True, replace)[0], 0)
+                        verify.assert_not_called()
+                        self.assertEqual(store.get_password(*pair), "previous-synthetic-value")
+                        verify.return_value = False, "rejected"
+                        self.assertNotEqual(self.run_dialog(False, replace)[0], 0)
+                        self.assertEqual(store.get_password(*pair), "previous-synthetic-value")
+                        verify.return_value = True, "accepted"
+                        self.assertEqual(self.run_dialog(False, replace)[0], 0)
+                        self.assertEqual(store.get_password(*pair), SAMPLE)
+                        self.assertEqual(mpi_keys.manage(group, provider, "check", True)[0], 0)
+                        verify.assert_called_with(provider, SAMPLE)
+                    finally:
+                        if store.get_password(*pair) is not None:
+                            store.delete_password(*pair)
+                    self.assertIsNone(store.get_password(*pair))
+                print(group, provider, "native replacement and check passed")
 
     def test_cancel_save_reuse_and_delete(self):
         service = "mpi-fr-ci-" + uuid4().hex
