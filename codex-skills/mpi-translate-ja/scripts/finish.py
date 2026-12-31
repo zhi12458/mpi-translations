@@ -75,10 +75,30 @@ def check_reviews(root, folder, rows, readers=False, previous=None):
         raise ValueError("Missing adjudication")
 
 
+def _retained(text, *, paragraph=False, resolution=False):
+    """Read an explicit disposition, preserving the earlier free-text evidence format."""
+    text = text.strip()
+    verb, sep, detail = text.replace(":", "：", 1).partition("：")
+    if sep and verb.strip() in ("保留", "修改", "待核", "采纳", "待确认", "待裁决"):
+        return verb.strip() == "保留" and bool(detail.strip())
+    if resolution:
+        # Legacy local resolutions were reasons without a disposition label.
+        return bool(text) and text not in ("保留", "采纳") and not text.startswith(
+            ("修改", "待核", "待确认", "待裁决")
+        )
+    return text == "保留" or (paragraph and text.startswith("保留"))
+
+
 def review_blockers(folder, decisions):
-    """Require evidence to dismiss a contested reading even when rubric scores are high."""
+    """Return open evidence keys. Several keys may document the same underlying issue."""
     comparison = get_raw(folder / "gpt-compare")
     resolutions = decisions.get("resolutions", {})
+
+    def resolved(key, retained):
+        if key in resolutions:
+            return _retained(resolutions[key], resolution=True)
+        return retained
+
     pending = set()
     evidence = {}
     for decision in comparison["decisions"]:
@@ -86,20 +106,36 @@ def review_blockers(folder, decisions):
         if key in evidence or not decision["reason"].strip():
             raise ValueError("Incomplete or duplicate adjudication " + key)
         evidence[key] = decision
-        if decision["action"].startswith(("待核", "待确认", "待裁决", "采纳", "修改")):
-            pending.add(key)
     for name, review in (
         ("双语", load(folder / "ds-check.json")["result"]),
         ("评分", get_raw(folder / "gpt-score")),
     ):
         for i, finding in enumerate(review["issues"], 1):
             key = f"{name}:{i}"
-            if key not in evidence or finding["severity"] in ("major", "uncertain", "S", "M"):
+            decision = evidence.pop(key, None)
+            if decision is None:
+                # A local note cannot stand in for a missing independent adjudication.
                 pending.add(key)
+                continue
+            # Local evidence can settle a disputed review. scoring.score separately
+            # enforces every mandatory root on the effective, adjudicated findings.
+            keep = (
+                finding["severity"] in ("minor", "preference", "L", "P", "U")
+                and not finding.get("required")
+                and finding.get("item") != "B"
+                and _retained(decision["action"])
+            )
+            if not resolved(key, keep):
+                pending.add(key)
+    if evidence:
+        raise ValueError("Unmatched adjudication " + ", ".join(sorted(evidence)))
     for d in load(folder / "differences.json"):
-        if not d["action"].startswith("保留") or d["kind"] in ("待确认", "日译偏差"):
+        if not d["reason"].strip():
+            raise ValueError("Incomplete adjudication " + d["id"])
+        keep = d["kind"] in ("等义", "回译偏差") and _retained(d["action"], paragraph=True)
+        if not resolved(d["id"], keep):
             pending.add(d["id"])
-    return sorted(k for k in pending if not resolutions.get(k, "").strip())
+    return sorted(pending)
 
 
 def finalize_score(root, version, previous=None):
@@ -150,6 +186,8 @@ def finalize_score(root, version, previous=None):
             score["before_adjudication"] = {
                 k: standalone[k] for k in ("A", "R", "T", "provisional")
             }
+    if previous:
+        score["review_changes"] = scoring.review_changes(old, score, prior_rows, rows)
     outstanding = review_blockers(folder, decisions)
     if outstanding:
         score["blockers"].append("需逐项核实或修订 " + "、".join(outstanding))

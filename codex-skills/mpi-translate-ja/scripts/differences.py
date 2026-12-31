@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from collections import Counter
 from difflib import SequenceMatcher
 from hashlib import sha256
@@ -67,6 +68,25 @@ def _revision(before, after):
     )
 
 
+def _edition_evidence(previous, row):
+    """Check literal claims in adjudication without inferring the cause of an issue."""
+    before, after = (re.sub(r"〔[^〕]*〕", "", r["ja"]) for r in (previous, row))
+    quotes = re.findall(r"「([^「」\n]{2,80})」", row["reason"] + "\n" + row["action"])
+    notes = []
+    for raw in dict.fromkeys(quotes):
+        q = re.sub(r"〔[^〕]*〕", "", raw)
+        if not q or q not in after:
+            continue  # e.g. a proposed replacement
+        if before.find(q) != before.rfind(q) or after.find(q) != after.rfind(q):
+            status = "多处出现，须核位置"
+        else:
+            status = "两稿均见" if q in before else "仅本稿检出"
+        notes.append(f"「{escape(q)}」{status}")
+    if not notes:
+        return ""
+    return "<p>相邻两稿同段引文核对（忽略注音，不判定成因）　" + "；".join(notes) + "</p>"
+
+
 def _chapter(versions, n):
     rows = versions[n]
     prior = versions[n - 1] if n else None
@@ -108,6 +128,7 @@ def _chapter(versions, n):
     <div><h4>日文译稿</h4><p lang="ja">{_value(r["ja"])}</p></div>
   </div>
   {diff}
+  {_edition_evidence(prior[j], r) if prior else ""}
   <div class="pair backs">
     <div><h4>GPT 回译</h4><p>{_value(r["gpt"])}</p></div>
     <div><h4>DeepSeek Pro 回译</h4><p>{_value(r["deepseek"])}</p></div>

@@ -7,6 +7,7 @@ import html
 import json
 import re
 from collections import defaultdict
+from difflib import SequenceMatcher
 from pathlib import Path
 
 
@@ -16,6 +17,51 @@ def cell(value):
 
 def joined(items):
     return "、".join(items) or "—"
+
+
+_NUMBER = re.compile(r"^第\s*[\d一二三四五六七八九十百千零〇两兩]+\s*(?:[课課篇]|[单單]元)[\s：:、.．]*")
+_WORK = re.compile(r"《([^《》]+)》")
+
+
+def title_checks(source, terms):
+    """Look up whole titles separately from the words inside them. Never infer approval."""
+    result = []
+    for row in source:
+        text = row.get("zh", "").strip()
+        role = row.get("role")
+        # Keep embedded work names inside a longer title, e.g. 《…》的修行.
+        heading = role in ("subtitle", "h1", "h2", "h3")
+        numbered = _NUMBER.match(text) and (heading or not re.search(r"[。！？；]", text))
+        if role in ("title", "subtitle") or numbered or (heading and ("《" in text or text.endswith("篇"))):
+            titles = [text]
+        else:
+            titles = dict.fromkeys(m.group() for m in _WORK.finditer(text))
+        for title in titles:
+            name = _NUMBER.sub("", title).strip()
+            wrapped = _WORK.fullmatch(name)
+            if wrapped:
+                name = wrapped[1].strip()
+            if not name:
+                continue
+            exact, partial = [], []
+            for t in terms:
+                key = t["zh"].strip()
+                if not key or ("ids" in t and row["id"] not in t["ids"]):
+                    continue
+                if key in (title, name, f"《{name}》"):
+                    exact.append(t)
+                elif key in name:
+                    partial.append(t)
+            names = list(dict.fromkeys(
+                s.strip() for t in exact for s in t["ja"].splitlines() if s.strip()
+            ))
+            if exact:
+                status = "整题命中" if names else "整题译名空缺"
+            else:
+                status = "仅局部命中" if partial else "整题未命中"
+            result.append(dict(id=row["id"], zh=name, status=status, ja=names,
+                               rows=[t["row"] for t in exact or partial if "row" in t]))
+    return result
 
 
 def candidates(term):
@@ -74,13 +120,14 @@ def annotations(rows, approved, label, errors, notes):
     return marks
 
 
+def body(row):
+    return "\n".join(line for line in row["ja"].splitlines() if not line.startswith("（訳注）"))
+
+
 def lost_terms(terms, old, rows, label):
     """Flag a drop in non-overlapping approved forms within a source paragraph."""
     if [(r["id"], r["zh"]) for r in old] != [(r["id"], r["zh"]) for r in rows]:
         raise ValueError(f"{label} 前后版本的中文、段号或顺序不一致")
-
-    def body(row):
-        return "\n".join(line for line in row["ja"].splitlines() if not line.startswith("（訳注）"))
 
     aligned = {r["id"]: (r["zh"], body(prior), body(r), r["ja"]) for prior, r in zip(old, rows)}
     for term in terms:
@@ -106,6 +153,102 @@ def lost_terms(terms, old, rows, label):
                 f"{label} {pid}　术语表第{term['row']}行“{zh}”　"
                 f"{detail}。正文合计 {len(was)} → {len(now)} 处。"
             )
+
+
+def _shared_phrase(quote, text):
+    """Keep exact compounds, or a longer common stem when inflected endings differ."""
+    if quote in text and re.search(r"[\u4e00-\u9fff]{2}", quote):
+        return quote
+    match = SequenceMatcher(None, quote, text, autojunk=False).find_longest_match()
+    part = quote[match.a:match.a + match.size].strip("。、「」")
+    if len(part) >= 6 and len(re.findall(r"[\u4e00-\u9fff]", part)) >= 3:
+        return part
+
+
+def revision_notes(root, previous, version, prior, rows):
+    """Compare literal quotes, not presumed meaning or editorial acceptance."""
+    versions = root / "versions"
+    if not (versions / previous / "score.json").is_file():
+        return
+    from workflow import checked_score
+
+    before = {r["id"]: body(r) for r in prior}
+    after = {r["id"]: body(r) for r in rows}
+    try:
+        old = checked_score(root, previous, prior, require_eligible=False)
+        current = {}
+        if (versions / version / "score.json").is_file():
+            try:
+                current = checked_score(root, version, rows, require_eligible=False)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                yield "本版评分证据未能核实，跳过建议文字复查。"
+        decisions = versions / previous / "gpt-compare/output.json"
+        if decisions.is_file():
+            results = json.loads(decisions.read_bytes())["decisions"]
+            raw = json.loads((decisions.parent.parent / "gpt-score/output.json").read_bytes())
+            for item in results:
+                if item["source"] != "评分" or not item["action"].startswith("保留"):
+                    continue
+                finding = raw["issues"][item["index"] - 1]
+                quote = finding["ja_quote"]
+                if not quote or not finding["item"].startswith("R"):
+                    continue
+                pid = finding["unit"].split(".")[0]
+                if pid in before and quote in before[pid] and quote not in after[pid]:
+                    yield (f"{finding['unit']}　上版独立裁决建议保留的引句已改变“{quote}”。"
+                           "请核对是否为必要联动或另有证据。")
+        shared = defaultdict(set)
+        for item in old["issues"]:
+            q = item["ja_quote"]
+            anchors = re.findall(r"(?=([\u4e00-\u9fff]{2}))", item["zh"])
+            for pid in item["paragraphs"]:
+                if not q or q not in before[pid] or q in after[pid]:
+                    continue
+                for new in current.get("issues", []):
+                    if pid in new["paragraphs"] and q in new["suggestion"]:
+                        yield (f"{pid}　{version} {new['root']} 建议中重现 "
+                               f"{previous} {item['root']} 评议过的原句“{q}”。")
+                for row in rows:
+                    other = row["id"]
+                    if other == pid or not any(a in row["zh"] for a in anchors):
+                        continue
+                    part = _shared_phrase(q, after[other])
+                    if part and part in before[other] and part not in after[pid]:
+                        shared[item["root"], part, other].add(pid)
+        for (issue, part, other), changed in shared.items():
+            yield f"{previous} {issue}　{joined(sorted(changed))} 已改，{other} 仍有“{part}”。请联查义项。"
+
+        # Before current review, a literal reversion can already be seen two editions apart.
+        first = old.get("previous_version")
+        if first and first not in (".", "..") and Path(first).name == first:
+            earlier = json.loads((versions / first / "target.json").read_bytes())
+            baseline = checked_score(root, first, earlier, require_eligible=False)
+            if (old["previous_sha256"] != baseline["target_sha256"]
+                    or old["scope_sha256"] != baseline["scope_sha256"]):
+                raise ValueError("Revision chain changed")
+            original = {r["id"]: body(r) for r in earlier}
+            for item in baseline["issues"]:
+                q = item["ja_quote"]
+                for pid in item["paragraphs"]:
+                    if q and q in original[pid] and q not in before[pid] and q in after[pid]:
+                        yield f"{pid}　正文重新出现 {first} {item['root']} 评议过的原句“{q}”。"
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        yield "评分版本或证据未能核实，相关措辞复查不完整。"
+
+
+def draft_questions(root, rows):
+    path = root / "codex/draft/output.json"
+    if not path.is_file():
+        return []
+    notes = json.loads(path.read_bytes()).get("notes", [])
+    by_note = defaultdict(dict)
+    ids = {x["id"] for x in rows}
+    for entry in notes:
+        if not isinstance(entry, dict) or not str(entry.get("note", "")).strip():
+            continue
+        pid = entry.get("id")
+        by_note[str(entry["note"]).strip()][pid if pid in ids else "段号待核"] = None
+    return [f"{joined(places)}　{text}" for text, places in by_note.items()]
 
 
 def chapter(root, version, label, variants, all_marks, errors, notes, previous=None, losses=None):
@@ -205,12 +348,32 @@ def chapter(root, version, label, variants, all_marks, errors, notes, previous=N
             locations(places),
         )
         lines.append("| " + " | ".join(map(cell, fields)) + " |")
+    if titles := title_checks(rows, terms):
+        lines.extend([
+            "", "### 篇名、单元名与课名",
+            "", "只查本篇术语命中表。局部命中不能证明整题已审定。重要专名缺依据时列为待核，普通题名按语境判断。",
+            "", "| 段号 | 完整题名 | 依据 | 表行 | 整题候选 |",
+            "| --- | --- | --- | --- | --- |",
+        ])
+        for t in titles:
+            fields = t["id"], t["zh"], t["status"], joined(map(str, t["rows"])), joined(t["ja"])
+            lines.append("| " + " | ".join(map(cell, fields)) + " |")
+    if pending := draft_questions(root, rows):
+        lines.extend(["", "### 主译提出的核名与待审线索", "",
+                      "以下为首稿提示，按本版核实。相同名称合并处理并列出各处，不能据此推定已经审定或自动扣分。", "",
+                      *("- " + cell(t) for t in pending)])
     lines.extend(["", f"译稿文件 SHA-256　{target_hash}", "", f"命中术语文件 SHA-256　{sheet_hash}", ""])
     if previous:
         prior, prior_hash = read(root / "versions" / previous / "target.json")
         changes = lost_terms(terms, prior, rows, f"{label} {previous} → {version}")
         (losses if losses is not None else notes).extend(changes)
         lines.extend([f"前版 {cell(previous)} 文件 SHA-256　{prior_hash}", ""])
+        if hints := list(revision_notes(root, previous, version, prior, rows)):
+            lines.extend([
+                "### 旧措辞与跨段联查", "",
+                "按已有评分引句查正文及本版建议。相似字串仅供联查，须回看原意和当时裁决。", "",
+                *("- " + cell(msg) for msg in hints), "",
+            ])
     return lines
 
 
@@ -257,7 +420,7 @@ def report(chapters, previous=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pairs", nargs="+", metavar="ROOT_OR_VERSION")
-    parser.add_argument("--previous", help="对照各章同名的前版正文，提示出现次数减少的审定译名")
+    parser.add_argument("--previous", help="对照前版正文，提示译名减少，按已有评分引句联查旧措辞")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if len(args.pairs) % 2:

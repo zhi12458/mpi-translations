@@ -45,6 +45,23 @@ def review(rows, issues=(), *, applicability=None, **changes):
     }
 
 
+def restore_connections(data):
+    """Read the prompt as a reviewer would, without re-splitting the source."""
+    by_id = {r["id"]: [text for _, text in r["zh"]] for r in data["source_and_translation"]}
+
+    def sentence(p, i):
+        parts = by_id[p]
+        if p not in data["sentence_map"]:
+            return parts[i - 1].strip()
+        ref = data["sentence_map"][p][i - 1]
+        return ref if isinstance(ref, str) else "".join(parts[n - 1] for n in ref).strip()
+
+    return {
+        j: [p, sentence(p, i), q, sentence(q, k)]
+        for j, (p, i, q, k) in data["connections"].items()
+    }
+
+
 class ScoringTest(unittest.TestCase):
     def test_strict_boundaries_lowest_band_and_NA(self):
         for n, l, m, severe, expected in [
@@ -248,13 +265,120 @@ class ScoringTest(unittest.TestCase):
             s.reading_score(ratings)
 
     def test_prompt_only_exposes_bilingual_inputs(self):
-        rows = [dict(r, english="EN-SECRET", bridge="UNSEEN", earlier="OLD-REVIEW") for r in ROWS]
+        rows = [
+            dict(r, english="EN-SECRET", bridge="UNSEEN", earlier="OLD-REVIEW",
+                 backtranslations="BACK", analysis="ANALYSIS")
+            for r in ROWS
+        ]
         prompt = s.review_prompt(rows, terminology=[{"zh": "题", "ja": "題"}])
-        for value in ("EN-SECRET", "UNSEEN", "OLD-REVIEW"):
+        for value in ("EN-SECRET", "UNSEEN", "OLD-REVIEW", "BACK", "ANALYSIS"):
             self.assertNotIn(value, prompt)
         data = json.loads(prompt.split("本次输入\n")[-1])
         self.assertEqual(data["scope_sha256"], s.make_scope(ROWS)["scope_sha256"])
         self.assertEqual(data["source_and_translation"][0]["zh"], [["P001.1", "题"]])
+
+    def test_review_prompt_covers_accuracy_before_readability_and_keeps_uncertainty(self):
+        instructions = s.review_prompt(ROWS).split("本次输入\n")[0]
+        order = [instructions.index(item) for item in s.RUBRIC]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("逐个命题", instructions)
+        self.assertIn("完整题名", instructions)
+        self.assertIn("P 和 U 均不扣分", instructions)
+        self.assertIn("待核疑问记 U 并设 required 为 true", instructions)
+
+    def test_connection_index_is_lossless_without_repeating_source(self):
+        rows = deepcopy(ROWS)
+        rows[1]["split"] = "等一等，｜别走。｜好？"
+        rows.append({"id": "Q.7", "zh": "答。答。", "ja": "返事。返事。"})
+        limits = {"R5": {"ids": ["J2", "J5"], "reason": "检查指定衔接点"}}
+        scope = s.make_scope(rows, applicability=limits)
+        prompt = s.review_prompt(rows, applicability=limits)
+        data = json.loads(prompt.split("本次输入\n")[-1])
+        self.assertEqual(data["sentence_map"], {"P002": [[1, 2], [3]]})
+        self.assertEqual(
+            data["connections"],
+            {
+                "J1": ["P001", 1, "P002", 1],
+                "J2": ["P002", 1, "P002", 2],
+                "J3": ["P002", 2, "P003", 1],
+                "J4": ["P003", 1, "Q.7", 1],
+                "J5": ["Q.7", 1, "Q.7", 2],
+            },
+        )
+        self.assertEqual(restore_connections(data), scope["joins"])
+        self.assertEqual(prompt.count("等一等，"), 1)
+        self.assertEqual(data["applicability_exceptions"], limits)
+        for key in ("scope_sha256", "target_sha256"):
+            self.assertEqual(data[key], scope[key])
+
+    def test_manual_sentence_boundaries_and_exact_whitespace_fallback(self):
+        rows = [
+            {
+                "id": "A",
+                "zh": "甲 乙丙丁。戊己",
+                "ja": "甲乙。丙。丁。戊己。",
+                "units": ["甲乙", "丙丁。", "戊", "己"],
+                "sentences": ["甲 乙", "丙", "丁。", "戊己"],
+            },
+            {"id": "B", "zh": "　甲。　乙！", "ja": "甲。乙！", "units": ["　甲。", "　乙！"]},
+            {"id": "C", "zh": "结尾", "ja": "終わり", "sentences": [" 结尾 "]},
+        ]
+        data = json.loads(s.review_prompt(rows).split("本次输入\n")[-1])
+        self.assertEqual(
+            data["sentence_map"], {"A": ["甲 乙", "丙", "丁。", [3, 4]], "C": [" 结尾 "]}
+        )
+        self.assertEqual(restore_connections(data), s.make_scope(rows)["joins"])
+        one = json.loads(s.review_prompt(ROWS[:1]).split("本次输入\n")[-1])
+        self.assertEqual(one["connections"], {})
+        self.assertEqual(one["sentence_map"], {})
+
+
+class CalibrationTests(unittest.TestCase):
+    def test_repeated_root_and_union(self):
+        issues = [found(), found(unit="P002.2", severity="M"), found("p", severity="P"),
+                  found("u", severity="U"), found("b", item="B")]
+        counts = s.issue_counts(issues)
+        self.assertEqual(counts["A"], {"entries": 2, "roots": 1, "major_roots": 1})
+        self.assertEqual(counts["R"]["entries"], 0)
+
+    def test_shared_text_changed_class_without_changing_score(self):
+        a = s.score(ROWS, review(ROWS, [found(item="A2", severity="U")]))
+        b = s.score(ROWS, review(ROWS, [found(item="R2", severity="M")]))
+        cases = s.review_changes(a, b, ROWS, ROWS)
+        self.assertEqual(cases, [dict(unit="P002.1", quote="待って", prior=["A2/U"], current=["R2/M"])])
+        self.assertEqual(a["A"], 50)
+        self.assertFalse(b["eligible"])
+        self.assertIn("不自动改分", s.markdown(dict(b, review_changes=cases)))
+
+    def test_quote_length_does_not_invent_a_new_verdict(self):
+        rows = deepcopy(ROWS)
+        rows[1]["ja"] = "冬の朝に静かに歩きます。"
+        def make(*q):
+            return s.score(rows, review(rows, [found(str(i), quote=t) for i, t in enumerate(q)]))
+        a = make("朝に静かに歩き")
+        for b in [make("朝に静かに歩きます。"), make("に静かに歩きます")]:
+            self.assertFalse(s.review_changes(a, b, rows, rows))
+        self.assertEqual(len(s.review_changes(a, make("朝に静かに歩きます", "冬の朝に静かに歩き"), rows, rows)), 3)
+        self.assertEqual(len(s.review_changes(make("冬の朝"), make("冬の朝に"), rows, rows)), 2)
+
+    def test_absent_or_changed_quote_and_mismatch(self):
+        a = s.score(ROWS, review(ROWS, [found()]))
+        b = s.score(ROWS, review(ROWS))
+        self.assertEqual(s.review_changes(a, b, ROWS, ROWS)[0]["current"], [])
+        changed = deepcopy(ROWS)
+        changed[1]["ja"] = "お待ちください。"
+        c = s.score(changed, review(changed))
+        self.assertFalse(s.review_changes(a, c, ROWS, changed))
+        with self.assertRaises(ValueError):
+            s.review_changes(a, c, ROWS, ROWS)
+        with self.assertRaises(ValueError):
+            s.review_changes(a, dict(b, scope_sha256="bad"), ROWS, ROWS)
+
+    def test_only_scored_roots_and_raw_score_stable(self):
+        result = s.score(ROWS, review(ROWS, [found(), found("F2", severity="P")]))
+        self.assertEqual(result["counts"]["A"]["roots"], 1)
+        self.assertEqual(result["A"], 48)
+        self.assertFalse(s.review_changes(result, result, ROWS, ROWS))
 
 
 if __name__ == "__main__":
