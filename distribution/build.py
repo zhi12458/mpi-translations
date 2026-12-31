@@ -24,7 +24,7 @@ def sha(data):
 
 def apply_codex_policy(files):
     """Derive a separate MPI distribution without editing the pinned sources."""
-    patch = (HERE / "codex-model.patch").read_bytes()
+    patch = (HERE / "codex-model.patch").read_bytes().replace(b"\r\n", b"\n")
     prefix = "skills/mpi-strategy-t1-codex/"
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -40,6 +40,10 @@ def apply_codex_policy(files):
         subprocess.run(
             [sys.executable, "-I", "-B", "scripts/validate_package.py"],
             cwd=root / prefix, check=True, stdout=subprocess.PIPE,
+        )
+        subprocess.run(
+            [sys.executable, "-I", "-B", HERE / "check_codex.py", root],
+            check=True,
         )
         for name in names:
             files[name] = (root / name).read_bytes()
