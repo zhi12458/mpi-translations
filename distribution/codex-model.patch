@@ -1,0 +1,296 @@
+diff --git a/skills/mpi-strategy-t1-codex/MANIFEST.sha256 b/skills/mpi-strategy-t1-codex/MANIFEST.sha256
+index 1614874..19da8e0 100644
+--- a/skills/mpi-strategy-t1-codex/MANIFEST.sha256
++++ b/skills/mpi-strategy-t1-codex/MANIFEST.sha256
+@@ -1,4 +1,4 @@
+-c70b14ea28dffd795d82c4cbc4a32d097246a0bc76f2c67d9bae973c827fcee0  SKILL.md
++2d3f6e5f0d858a57ebca70813da4beda3085098f083724a7f75a2a14681d1090  SKILL.md
+ c03014b44721e006ed2d3eb6f8e1ee1f086687788b1405a859b42574f5c17dd5  agents/openai.yaml
+-26e76eed7cb90eacba8946f108bf118798f52421e37ddb82d81b188ce68a7a49  dependency-lock.json
++857da64f3656713fe93be028703a98185b2b3cd5bbdadb6adda6ead27a33908b  dependency-lock.json
+ 209ab43b384720c4e4d045462a612baab36966ac19b4ec200e1b9a4d566ce3de  references/chinese-semantic-segmentation.md
+@@ -8,6 +8,6 @@ de21efb4bcb1cff505b20167463cd50d24bc2dfd1c5547d73dbc5dbb10d24baa  references/eng
+ 61cf1d497351408dd8dc7fb92ed68cdb07657642c28fdc2b6711528c651c3988  references/post-translation-editing.md
+-911ac19112e07a2e4e29544c7c0ae8cf992ab53405b1339a1b52d8190e16f240  references/production-lock.json
++0c10ff2dba0c89fb8fa2427eca55f1dab31db2093670ee4b506229234f7c8cd5  references/production-lock.json
+ 994e54ca601e768d947d8a23b24a1c7e06e2f0503624a3c648ce20432eac54ca  references/readiness.md
+ e8939b831f3867e33967c0dfe6680ce240f6da210d1a63e4bc5792bec02fdb75  references/semantic-style-native-reader-addendum.md
+-122ed83e12e57f30c30b1a297c7d0793f79007b31195dbbdebcc8fe0ccb9fe62  references/workflow.md
++ab8c35406d9d1dabb3561b0a176eb455c8449044dfa33ee21d4f95477c2bb1d0  references/workflow.md
+ c301cfa834db713728351fcf0e28484fff37c87c09cc4a64b421c9a217ffacc4  scripts/confirm_workspace.py
+@@ -15,4 +15,4 @@ c301cfa834db713728351fcf0e28484fff37c87c09cc4a64b421c9a217ffacc4  scripts/confir
+ ecfd44e8eb6c7a67edcd4960647e2e931e3454e93365fd4979d10edad55880f0  scripts/provider_runtime.py
+-269f2c9b909f4d5ace23bc804a4ace5fc82b9cb6b6069917928f5b09026a041b  scripts/validate_package.py
+-9ea023b50b137ff88729ae744483e52128e5186cef7cc83c3351de95a080981e  scripts/validate_post_translation_editing.py
++baba41b37008ca51c7b4f7f694c29ffa5bd8e31f59fbab4ba5436acf97c94d12  scripts/validate_package.py
++10c23cfc89b144f0f758d89c5c41d74cc3f76cbd780f7838bc86264fcf58da6c  scripts/validate_post_translation_editing.py
+ 13955894a38728eaa73d3735a82146983a49c7a003a5b20bf8018427386216f7  scripts/validate_reader_gate.py
+diff --git a/skills/mpi-strategy-t1-codex/SKILL.md b/skills/mpi-strategy-t1-codex/SKILL.md
+index 2aca7e8..1c05209 100644
+--- a/skills/mpi-strategy-t1-codex/SKILL.md
++++ b/skills/mpi-strategy-t1-codex/SKILL.md
+@@ -7,4 +7,4 @@ description: Default MPI production and post-translation editing workflow for Ch
+
+-Package revision `codex-model-flex-1` (1.2.0 candidate.2) permits user-selected
+-GPT-5.6/GPT-6 Codex roles. Workflow quality gates remain 1.2.0.
++MPI revision `mpi-codex-model-flex-2` uses the selected GPT model in Codex
++without a version list. Workflow quality gates remain 1.2.0.
+
+@@ -22,3 +22,3 @@ English editing.
+
+-Current Codex, using GPT-5.6 or GPT-6 at a runtime-supported reasoning level, owns the full
++Current Codex, using the selected GPT model and supported reasoning level, owns the full
+ English draft, review adjudication, title audit, concision, and complete Chinese
+@@ -97,4 +97,4 @@ no review round, model role, external authorization, or release approval changes
+   the final translation.
+-- Use the user-selected GPT-5.6 or GPT-6 Codex model at any reasoning level
+-  supported by that runtime; do not force Sol or high. Record the actual model,
++- Use the GPT model selected in Codex and verify that the runtime supports
++  the chosen reasoning level. Record the actual provider, model,
+   effort, and session identity. Follow `codex_model_policy` in the production
+diff --git a/skills/mpi-strategy-t1-codex/dependency-lock.json b/skills/mpi-strategy-t1-codex/dependency-lock.json
+index 257d534..26d1917 100644
+--- a/skills/mpi-strategy-t1-codex/dependency-lock.json
++++ b/skills/mpi-strategy-t1-codex/dependency-lock.json
+@@ -64,3 +64,3 @@
+       "provider": "openai-codex",
+-      "model": "runtime-selected-gpt-5.6-or-gpt-6",
++      "model": "runtime-selected-gpt",
+       "reasoning_effort": "runtime-supported",
+@@ -71,3 +71,3 @@
+       "provider": "openai-codex",
+-      "model": "runtime-selected-gpt-5.6-or-gpt-6",
++      "model": "runtime-selected-gpt",
+       "reasoning_effort": "runtime-supported",
+@@ -79,3 +79,3 @@
+       "provider": "openai-codex",
+-      "model": "runtime-selected-gpt-5.6-or-gpt-6",
++      "model": "runtime-selected-gpt",
+       "reasoning_effort": "runtime-supported",
+@@ -162,40 +162,4 @@
+   },
+-  "package_revision": "codex-model-flex-1",
++  "package_revision": "mpi-codex-model-flex-2",
+   "codex_model_policy": {
+-    "allowed_model_efforts": {
+-      "gpt-5.6-sol": [
+-        "none",
+-        "low",
+-        "medium",
+-        "high",
+-        "xhigh",
+-        "max",
+-        "ultra"
+-      ],
+-      "gpt-5.6-terra": [
+-        "none",
+-        "low",
+-        "medium",
+-        "high",
+-        "xhigh",
+-        "max",
+-        "ultra"
+-      ],
+-      "gpt-5.6-luna": [
+-        "none",
+-        "low",
+-        "medium",
+-        "high",
+-        "xhigh",
+-        "max"
+-      ],
+-      "gpt-6-astra": [
+-        "low",
+-        "medium",
+-        "high",
+-        "xhigh",
+-        "max",
+-        "ultra"
+-      ]
+-    },
+     "selection": "Preserve the user-selected current Codex model and any reasoning effort supported by that execution surface. Do not force high or switch models.",
+@@ -204,3 +168,3 @@
+     "scope": "Codex-owned roles only; independent Flash/Pro and base OMP locks are unchanged.",
+-    "evidence": "OpenAI model pages plus locally advertised Codex model catalog, 2026-09-06. none is API-supported for GPT-5.6; ultra is a Codex-advertised level for Sol, Terra and Astra. Only use a level actually exposed by the chosen runtime."
++    "evidence": "Record the actual GPT identifier, reasoning effort and session from the current Codex task. Verify availability in that runtime."
+   },
+diff --git a/skills/mpi-strategy-t1-codex/references/production-lock.json b/skills/mpi-strategy-t1-codex/references/production-lock.json
+index 931a7dc..f10493e 100644
+--- a/skills/mpi-strategy-t1-codex/references/production-lock.json
++++ b/skills/mpi-strategy-t1-codex/references/production-lock.json
+@@ -45,3 +45,3 @@
+       "production_default": true,
+-      "english_owner": "current Codex task using an allowed GPT-5.6 or GPT-6 model and runtime-supported reasoning effort",
++      "english_owner": "current Codex task using the selected GPT model and runtime-supported reasoning effort",
+       "source_and_review_runtime": "locked OMP for Flash/high and fresh Pro/max roles"
+@@ -99,3 +99,3 @@
+     "semantic_decisions": {
+-      "model": "runtime-selected-gpt-5.6-or-gpt-6",
++      "model": "runtime-selected-gpt",
+       "reasoning_effort": "runtime-supported",
+@@ -105,3 +105,3 @@
+     "translation_and_self_review": {
+-      "model": "runtime-selected-gpt-5.6-or-gpt-6",
++      "model": "runtime-selected-gpt",
+       "reasoning_effort": "runtime-supported",
+@@ -116,3 +116,3 @@
+     "post_translation_chinese_semantic_map": {
+-      "model": "runtime-selected-gpt-5.6-or-gpt-6",
++      "model": "runtime-selected-gpt",
+       "reasoning_effort": "runtime-supported",
+@@ -124,3 +124,3 @@
+     "chinese_semantic_segmentation": {
+-      "model": "runtime-selected-gpt-5.6-or-gpt-6",
++      "model": "runtime-selected-gpt",
+       "reasoning_effort": "runtime-supported",
+@@ -150,3 +150,3 @@
+     "review_application_round_1": {
+-      "model": "runtime-selected-gpt-5.6-or-gpt-6",
++      "model": "runtime-selected-gpt",
+       "reasoning_effort": "runtime-supported",
+@@ -166,3 +166,3 @@
+     "review_application_round_2": {
+-      "model": "runtime-selected-gpt-5.6-or-gpt-6",
++      "model": "runtime-selected-gpt",
+       "reasoning_effort": "runtime-supported",
+@@ -171,3 +171,3 @@
+     "title_audit": {
+-      "model": "runtime-selected-gpt-5.6-or-gpt-6",
++      "model": "runtime-selected-gpt",
+       "reasoning_effort": "runtime-supported",
+@@ -176,3 +176,3 @@
+     "concision_and_chinese_recheck": {
+-      "model": "runtime-selected-gpt-5.6-or-gpt-6",
++      "model": "runtime-selected-gpt",
+       "reasoning_effort": "runtime-supported",
+@@ -528,40 +528,4 @@
+   ],
+-  "package_revision": "codex-model-flex-1",
++  "package_revision": "mpi-codex-model-flex-2",
+   "codex_model_policy": {
+-    "allowed_model_efforts": {
+-      "gpt-5.6-sol": [
+-        "none",
+-        "low",
+-        "medium",
+-        "high",
+-        "xhigh",
+-        "max",
+-        "ultra"
+-      ],
+-      "gpt-5.6-terra": [
+-        "none",
+-        "low",
+-        "medium",
+-        "high",
+-        "xhigh",
+-        "max",
+-        "ultra"
+-      ],
+-      "gpt-5.6-luna": [
+-        "none",
+-        "low",
+-        "medium",
+-        "high",
+-        "xhigh",
+-        "max"
+-      ],
+-      "gpt-6-astra": [
+-        "low",
+-        "medium",
+-        "high",
+-        "xhigh",
+-        "max",
+-        "ultra"
+-      ]
+-    },
+     "selection": "Preserve the user-selected current Codex model and any reasoning effort supported by that execution surface. Do not force high or switch models.",
+@@ -570,3 +534,3 @@
+     "scope": "Codex-owned roles only; independent Flash/Pro and base OMP locks are unchanged.",
+-    "evidence": "OpenAI model pages plus locally advertised Codex model catalog, 2026-09-06. none is API-supported for GPT-5.6; ultra is a Codex-advertised level for Sol, Terra and Astra. Only use a level actually exposed by the chosen runtime."
++    "evidence": "Record the actual GPT identifier, reasoning effort and session from the current Codex task. Verify availability in that runtime."
+   },
+diff --git a/skills/mpi-strategy-t1-codex/references/workflow.md b/skills/mpi-strategy-t1-codex/references/workflow.md
+index 7a8a471..200875a 100644
+--- a/skills/mpi-strategy-t1-codex/references/workflow.md
++++ b/skills/mpi-strategy-t1-codex/references/workflow.md
+@@ -33,3 +33,3 @@ after the added segmentation stage; no stage or model role is added.
+   text requires explicit consent before first transmission.
+-- Confirm the selected GPT-5.6 or GPT-6 Codex model and reasoning level are
++- Confirm the selected GPT model in Codex and reasoning level are
+   supported by the runtime; record actual values. If the task
+diff --git a/skills/mpi-strategy-t1-codex/scripts/validate_package.py b/skills/mpi-strategy-t1-codex/scripts/validate_package.py
+index 1f7f609..d9bb8af 100644
+--- a/skills/mpi-strategy-t1-codex/scripts/validate_package.py
++++ b/skills/mpi-strategy-t1-codex/scripts/validate_package.py
+@@ -326,6 +326,5 @@ def validate_policy(skill_dir: Path = SKILL_DIR) -> dict[str, Any]:
+     require(policy.get("runtime_availability_verification_required") is True, "runtime support verification required")
+-    expected_efforts = {'gpt-5.6-sol': ['none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'], 'gpt-5.6-terra': ['none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'], 'gpt-5.6-luna': ['none', 'low', 'medium', 'high', 'xhigh', 'max'], 'gpt-6-astra': ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']}
+-    require(policy.get("allowed_model_efforts") == expected_efforts, "unsupported Codex model/effort policy")
++    require("allowed_model_efforts" not in policy, "stale Codex version list")
+     owner = dependency.get("models", {}).get("codex_translation_and_editing", {})
+-    require(owner.get("provider") == "openai-codex" and owner.get("model") == "runtime-selected-gpt-5.6-or-gpt-6" and owner.get("reasoning_effort") == "runtime-supported", "Codex owner policy drift")
++    require(owner.get("provider") == "openai-codex" and owner.get("model") == "runtime-selected-gpt" and owner.get("reasoning_effort") == "runtime-supported", "Codex owner policy drift")
+
+@@ -344,3 +343,3 @@ def validate_policy(skill_dir: Path = SKILL_DIR) -> dict[str, Any]:
+         spec = roles.get(role, {})
+-        require(spec.get("model") == "runtime-selected-gpt-5.6-or-gpt-6", f"wrong model policy for {role}")
++        require(spec.get("model") == "runtime-selected-gpt", f"wrong model policy for {role}")
+         require(spec.get("reasoning_effort") == "runtime-supported", f"wrong effort policy for {role}")
+@@ -726,3 +725,3 @@ def validate_policy(skill_dir: Path = SKILL_DIR) -> dict[str, Any]:
+     require(
+-        codex_segmentation.get("model") == "runtime-selected-gpt-5.6-or-gpt-6"
++        codex_segmentation.get("model") == "runtime-selected-gpt"
+         and codex_segmentation.get("reasoning_effort") == "runtime-supported"
+@@ -739,3 +738,3 @@ def validate_policy(skill_dir: Path = SKILL_DIR) -> dict[str, Any]:
+     require(
+-        post_edit_semantic_map.get("model") == "runtime-selected-gpt-5.6-or-gpt-6"
++        post_edit_semantic_map.get("model") == "runtime-selected-gpt"
+         and post_edit_semantic_map.get("reasoning_effort") == "runtime-supported"
+diff --git a/skills/mpi-strategy-t1-codex/scripts/validate_post_translation_editing.py b/skills/mpi-strategy-t1-codex/scripts/validate_post_translation_editing.py
+index 88ad2fb..00d99de 100644
+--- a/skills/mpi-strategy-t1-codex/scripts/validate_post_translation_editing.py
++++ b/skills/mpi-strategy-t1-codex/scripts/validate_post_translation_editing.py
+@@ -110,3 +110,3 @@ def model_effort_matches(identity: dict, locked: dict) -> bool:
+     """Validate actual receipt identity; policy markers are never model identities."""
+-    if locked.get("model") == "runtime-selected-gpt-5.6-or-gpt-6":
++    if locked.get("model") == "runtime-selected-gpt":
+         model = identity.get("model")
+@@ -115,3 +115,8 @@ def model_effort_matches(identity: dict, locked: dict) -> bool:
+             return False
+-        return effort in locked.get("allowed_model_efforts", {}).get(model, [])
++        # Runtime support is verified at intake. Receipts need concrete values.
++        return (
++            locked.get("provider") == "openai-codex"
++            and re.fullmatch(r"gpt-[a-z0-9][a-z0-9._-]*", model, re.ASCII | re.I) is not None
++            and effort in {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}
++        )
+     return (identity.get("model") == locked.get("model")
+@@ -131,2 +136,10 @@ def load_upstream_model_locks(
+     )
++    policy = production.get("codex_model_policy")
++    require(
++        isinstance(policy, dict) and policy == dependency.get("codex_model_policy")
++        and policy.get("actual_identity_required") is True
++        and policy.get("runtime_availability_verification_required") is True
++        and "allowed_model_efforts" not in policy,
++        "upstream Codex policy drift",
++    )
+     dependency_models = dependency.get("models")
+@@ -170,8 +183,10 @@ def load_upstream_model_locks(
+         }
+-        if dependency_spec["model"] == "runtime-selected-gpt-5.6-or-gpt-6":
+-            policy = production.get("codex_model_policy", {})
+-            require(policy == dependency.get("codex_model_policy"), "upstream Codex policy drift")
+-            allowed = policy.get("allowed_model_efforts")
+-            require(isinstance(allowed, dict) and allowed, "upstream Codex policy missing")
+-            locks[stage]["allowed_model_efforts"] = allowed
++        if dependency_key in {"codex_translation_and_editing", "chinese_semantic_segmentation"}:
++            require(
++                dependency_spec["provider"] == "openai-codex"
++                and dependency_spec["model"] == "runtime-selected-gpt"
++                and dependency_spec["reasoning_effort"] == "runtime-supported"
++                and production_spec["execution_surface"] == "current Codex task",
++                f"upstream Codex role drift for {stage}",
++            )
+     return locks

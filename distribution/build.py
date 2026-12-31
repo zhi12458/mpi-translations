@@ -7,7 +7,9 @@ import io
 import json
 import re
 import subprocess
+import sys
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -18,6 +20,30 @@ T1 = "59c0c766f0d071120ad77b004e608096549a983a"
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def apply_codex_policy(files):
+    """Derive a separate MPI distribution without editing the pinned sources."""
+    patch = (HERE / "codex-model.patch").read_bytes()
+    prefix = "skills/mpi-strategy-t1-codex/"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        names = [name for name in files if name.startswith(prefix)]
+        for name in names:
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(files[name])
+        subprocess.run(
+            ["git", "-c", "core.autocrlf=false", "apply", "--no-index", "-"],
+            cwd=root, input=patch, check=True,
+        )
+        subprocess.run(
+            [sys.executable, "-I", "-B", "scripts/validate_package.py"],
+            cwd=root / prefix, check=True, stdout=subprocess.PIPE,
+        )
+        for name in names:
+            files[name] = (root / name).read_bytes()
+    return sha(patch)
 
 
 def build(mpi, strategy, out):
@@ -40,6 +66,7 @@ def build(mpi, strategy, out):
             for entry in archive:
                 if entry.isfile():
                     files[entry.name] = archive.extractfile(entry).read()
+    patch_sha = apply_codex_policy(files)
     sm = "codex-skills/mpi-supporting-material-reader-gate/"
     for line in project_file(sm + "MANIFEST.sha256").decode("utf-8").splitlines():
         digest, name = line.split("  ")
@@ -94,6 +121,7 @@ def build(mpi, strategy, out):
         "mpi_commit": mpi_rev,
         "base_commit": BASE,
         "t1_codex_commit": T1,
+        "codex_policy_patch_sha256": patch_sha,
         "zip_sha256": sha(binary),
         "installer_sha256": sha(loader.encode()),
         "checksums_sha256": sha(files["checksums.json"]),

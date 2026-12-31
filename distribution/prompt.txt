@@ -1,9 +1,17 @@
-請在本機安裝 MPI 中譯英工具。自行完成下載、檢查和設定，我只在本機密碼框輸入 DeepSeek 金鑰。
+請在本機安裝或升級 MPI 中譯英技能 $mpi-translate。自動識別 macOS 或 Windows，準備 Python 3.12、Git、Codex CLI、支援 Djot 的 Pandoc、LibreOffice 和中英文字型。保留現有 OMP，缺少時由安裝器處理。使用目前 Codex 對話選定的 GPT 模型，不指定或降級 GPT、OMP 版本。
 
-從以下專用連結以 HTTPS 下載至新建暫存目錄的 mpi_setup.py，先比對原始檔 SHA-256，完全相同才執行。不符就停止，不要以網頁內容代替安裝檔。
+用 HTTPS 下載到全新暫存目錄，存成 mpi_setup.py。
 @URL@
-SHA-256  @HASH@
 
-檢查 Windows 或 macOS 的 Python（建議 3.12，須有 venv、pip）、Git、Pandoc（支援 Djot）、LibreOffice 或 soffice，以及中英字型。可用 Codex 隨附工具。缺少時請用官方來源或系統套件管理器補齊，必要時讓我確認系統權限。保留既有配置，勿降級 OMP，安裝器會在缺少 OMP 時自行下載新版。確保工具在當前子程序 PATH 可用。
-用 Python 3.11 至 3.14 執行剛才核對的 mpi_setup.py --confirm-public-smoke 。我同意本次使用 DeepSeek 額度執行兩個公開樣本檢查。請勿讀出、記錄或在聊天索取金鑰。若已有系統憑證就沿用，需要更換時先問我，再用 --replace-key 開啟密碼框。私人稿件需在每個專案首次傳送前另外取得同意。
-若已有同名技能，先說明衝突位置，保留既有檔案，請勿自行停用或覆蓋。確認使用者技能 mpi-translate 已安裝，依技能中的專用 Python 和 mpi.py 對目前的專案資料夾執行 status，確認 provider_ready。若有錯誤，請先查明原因再重試，勿跳過檢查。完成後只要告訴我如何選原稿、用文字或語音說「幫我翻譯」、在哪裡找譯稿。現在不用處理私人文件。
+先核對原始檔 SHA-256，完全一致才執行，否則停止。
+@HASH@
+
+用 Python 3.12 執行以下命令，依本機環境選擇直譯器。
+python -I -X utf8 -B mpi_setup.py
+
+啟用前先問我是否同意使用 DeepSeek 額度測試兩個公開樣本。取得同意後才執行以下命令。
+python -I -X utf8 -B mpi_setup.py --confirm-public-smoke
+
+沿用已有金鑰，缺少時讓我在本機密碼框輸入，勿在聊天索取或顯示。保留舊稿和其他技能，遇到非本安裝器管理的同名技能請停止並說明。不要傳送私人原稿。
+
+確認新版技能已啟用、provider_ready 為 true，並核對 T1-Codex 套件版本為 mpi-codex-model-flex-2。若有未通過的檢查，請說明原因。完成後告訴我如何開始翻譯及在哪裡找譯稿。
