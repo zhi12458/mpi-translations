@@ -26,6 +26,9 @@ def build(dest, channel=None):
                         r"assets/(manual-20261225\.docx|glossary-20261226\.xlsx)|"
                         r"vendor/(README\.md|validate_semantic_segmentation\.py)", name[len(SKILL):]):
             names.append(name)
+    support = {"distribution/formats/" + f: SKILL + ("references/" if f.endswith(".md") else "scripts/") + f
+               for f in ("mpi_formats.py", "mpi_mind.py", "mpi_slides.py", "mpi_handout.py", "mpi_sample.py", "formats.md")}
+    names.extend(support)
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as z:
         for name in sorted(names):
@@ -34,7 +37,7 @@ def build(dest, channel=None):
                 raise ValueError(name)
             if name == "distribution/updates/mpi_update.py" and channel:
                 raw = raw.replace(b"@JA_CHANNEL@", channel.encode())
-            target = {"distribution/updates/mpi_update.py": SKILL + "scripts/mpi_update.py",
+            target = {**support, "distribution/updates/mpi_update.py": SKILL + "scripts/mpi_update.py",
                       "distribution/ja/AGENTS.md": "AGENTS.md",
                       "distribution/app/mpi_refs.py": SKILL + "scripts/mpi_refs.py"}.get(name, name)
             z.writestr(zipfile.ZipInfo(target), raw, compress_type=zipfile.ZIP_DEFLATED)

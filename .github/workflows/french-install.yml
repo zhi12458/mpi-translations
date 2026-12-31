@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - distribution/formats/**
       - distribution/updates/**
       - install_fr.py
       - codex-skills/mpi-translate-fr/**
@@ -27,6 +28,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             distribution/updates
+            distribution/formats
             distribution/app
             codex-skills/mpi-translate-fr
             codex-skills/mpi-translate-ja
@@ -35,7 +37,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install cryptography python-docx==1.2.0 openpyxl==3.1.5
+      - run: python -m pip install python-pptx==1.0.2 cryptography python-docx==1.2.0 openpyxl==3.1.5
       - run: python -m unittest discover -s codex-skills/mpi-translate-fr/tests
+      - run: python -m unittest discover -s distribution/formats
       - run: python -m unittest discover -s distribution/updates
       - run: python distribution/fr/test_installation.py

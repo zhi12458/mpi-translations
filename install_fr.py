@@ -10,11 +10,11 @@ import sys
 import tempfile
 import venv
 
-FLOW = 1
+FLOW = 2
 NAME = "mpi-translate-fr"
 REL = Path("codex-skills") / NAME
 SOURCE = Path(__file__).resolve().parent / REL
-REQUIREMENTS = ["cryptography>=44", "python-docx==1.2.0", "openpyxl==3.1.5"]
+REQUIREMENTS = ["python-pptx==1.0.2", "cryptography>=44", "python-docx==1.2.0", "openpyxl==3.1.5"]
 PYTHON = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
 ENV = {**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
 for key in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
@@ -41,6 +41,12 @@ def package_files(src):
         yield Path("scripts/mpi_update.py"), workflow.read_bytes()
     elif not (src / "scripts/mpi_update.py").is_file():
         raise FileNotFoundError("缺少流程更新器")
+    support = src.parents[1] / "distribution/formats"
+    if support.is_dir():
+        for name in ("mpi_formats.py", "mpi_mind.py", "mpi_slides.py", "mpi_handout.py", "mpi_sample.py", "formats.md"):
+            yield Path("references" if name.endswith(".md") else "scripts") / name, (support / name).read_bytes()
+    elif not (src / "references/formats.md").is_file():
+        raise FileNotFoundError("缺少专项流程")
     for folder, pattern in (("scripts", "*.py"), ("tests", "*.py"), ("references", "*.md"),
                             ("assets", "*.xlsx"), ("assets", "*.pdf")):
         files.extend(sorted((src / folder).glob(pattern)))
@@ -66,7 +72,7 @@ def entry(version):
 OMP 与 GPT 不锁版本。运行 SK/scripts/omp_fr.py 获取实际路径。先核实所需模型、OMP、外发授权及额度，缺项时说明并保留进度，不自动降级。
 此版本的项目根目录为 `{version}`。操作命令中 PY 使用 `{version / 'env' / PYTHON}`，
 SK 使用 `{sk}`。先以该解释器加 -X utf8 -B 运行 SK/scripts/check_install.py。
-新任务在定版前，用 PY 执行 SK/scripts/mpi_refs.py fr RUN SK/assets，RUN 为新工作目录，JOB 为 RUN/work。
+课程辅材、PPT、PPTX、XMind 先读 SK/references/formats.md 并按载体交付。新任务在定版前，用 PY 执行 SK/scripts/mpi_refs.py fr RUN SK/assets，RUN 为新工作目录，JOB 为 RUN/work。
 手册和术语一律使用返回目录的文件，terms.md 示例的 V3 和 HASH 改用该目录的工作簿及 version.json 对应的 SHA-256。
 手册更新时分别记录翻译手册与本机评分底本的摘要。续做时用相同命令核对 RUN/mpi-references，不会联网。无快照的历史任务使用原记录，禁止改绑。
 离线回退须说明版本，校验失败停止。原稿和结果保留在用户选定的工作区，所有译审工作目录均置于安装目录之外。
@@ -123,6 +129,7 @@ def install(home, source=SOURCE, *, with_omp=False):
             venv.EnvBuilder(with_pip=True).create(version / "env")
             run(py, "-m", "pip", "install", "--disable-pip-version-check", "--only-binary=:all:", *REQUIREMENTS)
         run(py, "-I", "-B", sk / "scripts/mpi_update.py", "--help")
+        run(py, "-B", sk / "scripts/mpi_sample.py", "fr")
         if with_omp:
             run(py, "-B", sk / "scripts/omp_fr.py", "--install")
         run(py, "-B", sk / "scripts/check_install.py", "--demo", samples)
@@ -163,7 +170,7 @@ if __name__ == "__main__":
             repo = Path(temp) / "mpi"
             run("git", "clone", "-c", "core.autocrlf=false", "--sparse", "--depth=1",
                 "--filter=blob:none", "--branch=main", "https://github.com/zhi12458/mpi-translations.git", repo)
-            run("git", "-C", repo, "sparse-checkout", "set", REL.as_posix(), "distribution/app", "distribution/updates")
+            run("git", "-C", repo, "sparse-checkout", "set", REL.as_posix(), "distribution/app", "distribution/updates", "distribution/formats")
             if (repo / "install_fr.py").read_bytes() != Path(__file__).read_bytes():
                 raise RuntimeError("安装器与当前主分支不一致，请重新下载")
             install(Path.home(), repo / REL, with_omp=enhanced)

@@ -4,6 +4,7 @@ on:
   push:
     branches: ['main', 'release/en-*']
     paths:
+      - distribution/formats/**
       - distribution/app/**
       - distribution/updates/*.py
       - distribution/*.py
@@ -34,5 +35,16 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r distribution/app/requirements.txt
+      - run: python -m unittest discover -s distribution/formats
       - run: python -m unittest discover -s distribution/updates
       - run: python -m unittest discover -s distribution
+      - uses: actions/checkout@v4
+        with:
+          repository: zhi12458/mpi-strategy-c-codex
+          path: strategy
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python distribution/build.py . strategy dist
+      - run: python -m zipfile -e dist/mpi-codex.zip bundle
+      - run: python distribution/check_codex.py bundle
+      - run: python bundle/mpi_sample.py en

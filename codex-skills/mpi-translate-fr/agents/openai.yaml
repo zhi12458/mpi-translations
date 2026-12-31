@@ -1,4 +1,4 @@
 interface:
   display_name: "MPI 中译法"
-  short_description: "中译法书籍、文章和普通文档，按 C＋OMP＋DeepSeek 独立译审，交付三稿及报告"
-  default_prompt: "请使用 $mpi-translate-fr 按 C＋OMP＋DeepSeek 翻译这份中文书稿，独立润色、审校和双份全文盲回译，准备中法对照、回译、法语清稿及审校报告。"
+  short_description: "中译法文章、课程辅材、PPT 和 XMind，按 C＋OMP＋DeepSeek 独立译审并保留结构"
+  default_prompt: "请使用 $mpi-translate-fr 按材料类型翻译成法语，完成独立审校和对应格式检查。"

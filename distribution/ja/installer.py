@@ -13,11 +13,11 @@ import tempfile
 import venv
 import zipfile
 
-FLOW = 1
+FLOW = 2
 NAME = "mpi-translate-ja"
 REL = Path("codex-skills") / NAME
 PY = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
-REQUIREMENTS = ("cryptography>=44", "python-docx==1.2.0", "keyring==25.7.0")
+REQUIREMENTS = ("python-pptx==1.0.2", "cryptography>=44", "python-docx==1.2.0", "keyring==25.7.0")
 
 
 def entry(version):
@@ -39,7 +39,7 @@ def entry(version):
 - 手册 RULES 为 `{skill / 'assets/manual-20261225.docx'}`。
 - 术语及读音表 GLOSSARY 为 `{skill / 'assets/glossary-20261226.xlsx'}`。
 
-先运行 SK/scripts/check_install.py 做离线自检。新任务在准备原稿前，使用 PY 执行
+课程辅材、PPT、PPTX、XMind 先读 SK/references/formats.md 并按载体交付。先运行 SK/scripts/check_install.py 做离线自检。新任务在准备原稿前，使用 PY 执行
 SK/scripts/mpi_refs.py ja TASK SK/assets（TASK 为本篇独立工作目录）。翻译和术语查证必须用返回目录中的
 manual-20261225.docx 和 glossary-20261226.xlsx。将该术语表传给 prepare.py --glossary。
 评分规则仍按入口 RULES 传给 --rules。若手册更新且评分标准不变，先读新手册并逐项落实其非评分要求，
@@ -106,6 +106,7 @@ def install(home, payload, digest, *, with_omp=False):
             run("-m", "pip", "install", "--disable-pip-version-check", "--only-binary=:all:", *REQUIREMENTS)
         run("-m", "pip", "check")
         run("-I", scripts / "mpi_update.py", "--help")
+        run(scripts / "mpi_sample.py", "ja")
         if with_omp:
             run(scripts / "omp_ja.py", "--install")
         sample = Path(tempfile.mkdtemp(prefix="demo-", dir=base))

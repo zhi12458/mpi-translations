@@ -25,7 +25,7 @@
 **供 Codex 执行**
 
 1. 检查 Git 和 Python 3.12（含 venv、pip）。优先用现有工具或 Codex 自带解释器，缺少时用官方来源或系统包管理器补齐，不替换系统默认 Python。使用能运行本地命令的 Codex 客户端。
-2. 在全新临时目录用 HTTPS 按原始字节下载 [install_fr.py](https://raw.githubusercontent.com/zhi12458/mpi-translations/main/install_fr.py)，核对 SHA-256 为 `add560df083a81c20c8ce8da807ef423ab52f1b7e9875fece73ad6de459bf17f`。不符则停止，刷新主分支说明核实版本。用 Python 3.12 运行 `-X utf8 -B install_fr.py`。安装器会从公开主分支稀疏下载法语目录，校验两份资料，建立虚拟环境，运行回归测试及离线演练。无需子模块，无需克隆书稿和译稿。
+2. 在全新临时目录用 HTTPS 按原始字节下载 [install_fr.py](https://raw.githubusercontent.com/zhi12458/mpi-translations/main/install_fr.py)，核对 SHA-256 为 `baf7d2cd85b9b39354d24267b32f185335d485a2f59470cfb35d7a6d96fff20b`。不符则停止，刷新主分支说明核实版本。用 Python 3.12 运行 `-X utf8 -B install_fr.py`。安装器会从公开主分支稀疏下载法语目录，校验两份资料，建立虚拟环境，运行回归测试及离线演练。无需子模块，无需克隆书稿和译稿。
 3. 从输出定位“交付样例”。用可用的 Word 或 LibreOffice 渲染三稿，逐页核对中文、法语重音、页眉、分页和编号。缺字按[字体检查](codex-skills/mpi-translate-fr/references/word.md)处理。无渲染器时先尝试 Codex 自带工具，仍不可用须明确报告。核对会话是否支持不继承历史的独立角色，不能把 CLI 参数探测当成真实译审通过。
 4. 默认检查 OMP 功能，沿用兼容版本。未找到时按系统和架构下载 Oh My Pi 官方最新稳定版，核对 SHA-256 后安装在用户目录 `.mpi-fr/bin`。不固定 OMP、GPT 版本或推理强度。核对 Codex 与 OMP 登录及模型权限，DeepSeek 凭据保留在本机。仅明确要求纯 C 时加 `--without-omp`。安装和离线演练不发送稿件。
 5. 告知用户新开对话使用 `$mpi-translate-fr`。若暂未发现，重启 Codex 后查看用户目录下的 `.agents/skills/mpi-translate-fr/SKILL.md`。与另一来源的同名技能冲突时保留原件，并报告位置。
@@ -82,7 +82,7 @@
 
 | 中文材料与目标 | 技能或流程 | 使用说明 |
 |---|---|---|
-| 法语书籍、文章、普通文档 | [mpi-translate-fr](codex-skills/mpi-translate-fr/SKILL.md) | 新译与修订。法语 PPT、导图、课程辅材、字幕等需另核格式与适用范围 |
+| 法语书籍、文章、普通文档 | [mpi-translate-fr](codex-skills/mpi-translate-fr/SKILL.md) | 新译与修订。含 PPT、XMind、课程辅材，见[格式工作流](distribution/formats/formats.md) |
 | 日语书籍、文章、讲座、讲义 | [mpi-translate-ja](codex-skills/mpi-translate-ja/SKILL.md) | [日语工作流](references/workflows/chinese-to-japanese.md) |
 | 英语禅语 | [mpi-chan-sayings](codex-skills/mpi-chan-sayings/SKILL.md) | 禅语心灯、禅心七言 |
 | 英语课文辅材 | [mpi-supporting-material-reader-gate](codex-skills/mpi-supporting-material-reader-gate/SKILL.md) | 研讨题、复习与实践材料 |

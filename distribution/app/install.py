@@ -297,6 +297,8 @@ def check_provider(key):
 
 def prepare():
     verify()
+    subprocess.run([sys.executable, "-E", "-s", "-X", "utf8", "-B",
+                    HERE / "mpi_sample.py", "en"], check=True)
     omp()
     # The locked repository doctor looks up python3 even on Windows.
     if WIN:

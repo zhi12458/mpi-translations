@@ -22,6 +22,7 @@ class InstallationTest(unittest.TestCase):
             (source.parents[1] / shared).parent.mkdir(parents=True)
             shutil.copyfile(SOURCE.parents[1] / shared, source.parents[1] / shared)
             shutil.copyfile(SOURCE.parents[1] / "LICENSE", source.parents[1] / "LICENSE")
+            shutil.copytree(SOURCE.parents[1] / "distribution/formats", source.parents[1] / "distribution/formats")
             update = Path("distribution/updates/mpi_update.py")
             (source.parents[1] / update).parent.mkdir(parents=True)
             shutil.copyfile(SOURCE.parents[1] / update, source.parents[1] / update)
