@@ -163,7 +163,7 @@ def main():
             folder = dest / "gpt-polish"
             if (
                 get_raw(folder) != report["result"]
-                or (folder / "prompt.txt").read_text() != prompt(rows)
+                or (folder / "prompt.txt").read_text(encoding="utf-8") != prompt(rows)
             ):
                 raise ValueError("Editorial session differs from its report")
         else:

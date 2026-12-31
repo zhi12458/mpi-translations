@@ -1,6 +1,6 @@
 # 分步执行与复核
 
-从 MPI 项目根目录运行。使用 Python 3.11+、python-docx 1.2、支持独立只读会话的 Codex CLI 和已安装的 T1-Codex 语义拆分校验器。工作目录放在私有输出区，每项任务一个目录。不提交原稿、译稿、内部报告、请求正文及凭据。
+从 MPI 项目根目录运行。使用 Python 3.11+、python-docx 1.2、支持独立只读会话的 Codex CLI 和随包提供的 T1-Codex 语义拆分校验器。工作目录放在私有输出区，每项任务一个目录。不提交原稿、译稿、内部报告、请求正文及凭据。
 
 ## 开始前
 
@@ -105,3 +105,18 @@ test -e "$J" || "$PY" "$S/reader_outcomes.py" "$ROOT" "$version" --template > "$
 保留历史授权及原始回执。若已有增量授权，另获新的独立限额时，在 `revision-grants/<本轮授权编号>/grant.json` 写入原授权的 `base_sha256`、明确范围和许可记录 `approval`、各服务独立的 `limits`。对每一版生成 `requests-<版号>.json`，含 `grant_sha256`、`target_sha256`、`requests`。授权摘要均用 official.py 的 `sha(encode(...))`，日文摘要取 `scoring.make_scope`。按允许的角色核对 `post_prompt` 最后一行的有效载荷，再用 `sha(payload_for(role, prompt))` 绑定对应请求。回译只选 `changed_window`，完整中日审译仅附本篇适用术语，普通读者仅收可见日文和中立问题。重复授权或角色与摘要不匹配时暂停外调。
 
 同一授权下的改稿只追加绑定文件，失败和重试共享本轮对应服务上限。新授权不能借用旧授权的余额。调用记录仍按服务连续编号，原回执不重写。历史审批与当前许可范围、版本及请求摘要要逐一核实。授权记录和待核金标准均保留在本地。
+
+## 独立安装与 Windows
+
+在安装入口标明的根目录运行。用入口指定的虚拟环境 Python 加 `-X utf8 -B`。随包提供 T1-Codex 校验器，手册与术语表路径见入口。运行 `scripts/check_install.py` 只检查本地资料及 CLI 参数。需要补充密钥时运行 `scripts/credentials_ja.py --configure`，由成员在本机系统密码框输入。已存在的环境变量优先，其次为日译专用系统凭据，再按原有路径查找。允许个人申请与项目组提供的密钥混用。取消时保留已完成的配置，不代表服务已验证。密钥不可写入聊天、参数或工作记录。
+
+以下示例供 PowerShell 使用。先用入口中的实际绝对路径设置 $PY、$SK 和 $ROOT。任务目录位于当前用户的私人工作区。正文中的 Bash 示例在 Windows 上用参数数组执行，省略 umask，不要把带空格的路径拼成一条命令。
+
+```powershell
+$S = Join-Path $SK 'scripts'
+$env:PYTHONUTF8 = '1'
+& $PY -X utf8 -B (Join-Path $S 'check_install.py')
+if ($LASTEXITCODE -ne 0) { throw '日译环境检查失败' }
+```
+
+安装自检只使用模拟样例。缺少必要授权时只准备本地材料。服务、独立会话或证据缺失时说明停在哪一步，不能降低审校标准。

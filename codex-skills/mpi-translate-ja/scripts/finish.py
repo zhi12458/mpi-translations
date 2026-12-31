@@ -51,7 +51,7 @@ def check_reviews(root, folder, rows, readers=False, previous=None):
         prompt = (
             load(path / "request.json")["messages"][0]["content"]
             if "request_dir" in doc
-            else (path / "prompt.txt").read_text()
+            else (path / "prompt.txt").read_text(encoding="utf-8")
         )
         if not prompt.endswith(("}", "]")) or encode(expected).decode() not in prompt:
             raise ValueError("Input mismatches reviewed edition " + role)
@@ -195,7 +195,7 @@ def finalize_score(root, version, previous=None):
     score["previous_version"] = previous
     score["evidence_sha256"] = score_evidence(folder, score)
     save(folder / "score.json", score)
-    (folder / "score.md").write_text(scoring.markdown(score))
+    (folder / "score.md").write_text(scoring.markdown(score), encoding="utf-8")
     return score
 
 

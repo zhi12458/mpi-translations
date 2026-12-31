@@ -2,6 +2,7 @@
 """Publish a local, printable account of an already reviewed Chinese segmentation."""
 
 import argparse
+import sys
 import hashlib
 import io
 import json
@@ -133,7 +134,8 @@ def style_text(style, size, bold=False, color="000000"):
     for key in tuple(fonts.attrib):
         if "theme" in key.lower():
             del fonts.attrib[key]
-    fonts.set(qn("w:eastAsia"), "PingFang SC" if bold else "Songti SC")
+    hei, song = ("Microsoft YaHei", "SimSun") if sys.platform == "win32" else ("PingFang SC", "Songti SC")
+    fonts.set(qn("w:eastAsia"), hei if bold else song)
     fmt = style.paragraph_format
     # The bundled renderer otherwise rounds Chinese lines up to the Word grid.
     snap = OxmlElement("w:snapToGrid")

@@ -12,6 +12,7 @@ from pathlib import Path
 
 RULES = "MPI-ja-20261225"
 MANUAL_SHA256 = "54d9872e98bc893a5227ff6c537bab6faa82405725ba6700096e53ab1812e08c"
+PUBLIC_MANUAL_SHA256 = "9c9cae09d8711a6bf146c5295b8693275e6b7d7a3cf1f4b7b4be376c6b86ba66"
 RUBRIC = {
     "A1": ("忠实原意", 10),
     "A2": ("概念准确", 10),
@@ -65,6 +66,10 @@ def _parts(zh, parts=None):
 def make_scope(rows, *, applicability=None):
     """Freeze sentence, connection and paragraph IDs from the source, never from revision text."""
     _check(isinstance(rows, list) and rows, "缺少中日原段")
+    manual = rows[0].get("manual_sha256", MANUAL_SHA256)
+    _check(manual in (MANUAL_SHA256, PUBLIC_MANUAL_SHA256)
+           and all(r.get("manual_sha256", MANUAL_SHA256) == manual for r in rows),
+           "手册版本不一致")
     paragraphs = [r["id"] for r in rows]
     _ids(paragraphs, "原段")
     units, joins, previous = {}, {}, None
@@ -98,7 +103,7 @@ def make_scope(rows, *, applicability=None):
         "target_sha256": target,
         "scope_sha256": _digest(
             [
-                MANUAL_SHA256,
+                manual,
                 RULES,
                 source,
                 [r.get("role") for r in rows],
@@ -338,7 +343,7 @@ def score(rows, review, previous=None, *, applicability=None):
             )
     return {
         **{k: sc[k] for k in ("scope_sha256", "target_sha256", "source_sha256", "rule_version")},
-        "manual_sha256": MANUAL_SHA256,
+        "manual_sha256": rows[0].get("manual_sha256", MANUAL_SHA256),
         "materials_complete": review["materials_complete"],
         "accuracy_assessable": review["accuracy_assessable"],
         "previous_sha256": previous["target_sha256"] if previous else None,

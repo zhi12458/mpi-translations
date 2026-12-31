@@ -117,7 +117,7 @@ class TestLocalFlow(unittest.TestCase):
     def codex(self, cmd, *, input, stdout, **kwargs):
         answer = Path(cmd[cmd.index("-o") + 1])
         role = answer.parent.name
-        answer.write_bytes(encode(self.reply(role, input)))
+        answer.write_bytes(encode(self.reply(role, input.decode("utf-8"))))
         print(json.dumps(dict(type="thread.started", thread_id="mock-" + role)), file=stdout)
         print(json.dumps(dict(type="turn.completed")), file=stdout)
 

@@ -1,0 +1,1 @@
+中文拆分校验器原样取自 [T1-Codex 59c0c766](https://github.com/zhi12458/mpi-strategy-c-codex/blob/59c0c766f0d071120ad77b004e608096549a983a/skills/mpi-strategy-t1-codex/scripts/validate_semantic_segmentation.py)，SHA-256 为 `ae9166656dce703bbe33a95b8fb0994cd8a3522b6b4c58d9dd5d87a9af1aa81d`。安装日译无需另装英译技能。

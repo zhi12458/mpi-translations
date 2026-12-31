@@ -32,7 +32,7 @@ def editions(root, names, applicability=None):
             rows = workflow.score_rows(Path(root), target)
         else:
             rows = load(aligned)
-        check(report["manual_sha256"] == scoring.MANUAL_SHA256, f"{name} 手册有变")
+        check(report["manual_sha256"] == rows[0].get("manual_sha256", scoring.MANUAL_SHA256), f"{name} 手册有变")
         if previous:
             check(report["scope_sha256"] == previous["scope_sha256"], "版本审议范围不同")
             if report["previous_sha256"] is not None:
@@ -238,7 +238,7 @@ def paired_score(name, edition, refs, findings, applicability, *, reviewed=False
 def carry_prior(history, meta, data, refs, scope, applicability):
     """Verify and project the previous paired result onto the new baseline."""
     name = next(iter(data))
-    check(history.get("manual_sha256") == scoring.MANUAL_SHA256
+    check(history.get("manual_sha256") == data[name][1]["manual_sha256"]
           and history.get("rule_version") == scoring.RULES
           and history.get("scope_sha256") == meta["scope_sha256"]
           and history.get("targets", {}).get(name) == meta["targets"][name]
@@ -289,7 +289,7 @@ def compare(root, versions, ledger=None, *, template=False, applicability=None, 
     result = {
         **meta,
         "rule_version": scoring.RULES,
-        "manual_sha256": scoring.MANUAL_SHA256,
+        "manual_sha256": data[versions[0]][1]["manual_sha256"],
         "historical": {name: summary(d[1]) for name, d in data.items()},
         "references": refs,
     }

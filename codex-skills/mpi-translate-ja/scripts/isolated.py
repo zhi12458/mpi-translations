@@ -3,6 +3,7 @@
 import argparse
 import json
 import subprocess
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -40,7 +41,7 @@ def isolated(folder, role, prompt, model, effort, timeout=3600):
     try:
         with tempfile.TemporaryDirectory(prefix="mpi-iso-") as tmp:
             cmd = [
-                "codex",
+                shutil.which("codex") or "codex",
                 "exec",
                 "--ignore-user-config",
                 "--no-read-memories",
@@ -66,11 +67,10 @@ def isolated(folder, role, prompt, model, effort, timeout=3600):
                 tmp,
                 "-",
             ]
-            with (folder / "events.jsonl").open("w") as out, (folder / "stderr.log").open("w") as err:
+            with (folder / "events.jsonl").open("w", encoding="utf-8") as out, (folder / "stderr.log").open("w", encoding="utf-8") as err:
                 subprocess.run(
                     cmd,
-                    input=prompt,
-                    text=True,
+                    input=source,
                     stdout=out,
                     stderr=err,
                     cwd=tmp,
@@ -79,7 +79,7 @@ def isolated(folder, role, prompt, model, effort, timeout=3600):
                 )
         events = [
             json.loads(l)
-            for l in (folder / "events.jsonl").read_text().splitlines()
+            for l in (folder / "events.jsonl").read_text(encoding="utf-8").splitlines()
             if l.startswith("{")
         ]
         identity = next(e["thread_id"] for e in events if e["type"] == "thread.started")
@@ -105,7 +105,7 @@ def isolated(folder, role, prompt, model, effort, timeout=3600):
         )
         if tools or any(e.get("type") == "turn.failed" for e in events):
             raise RuntimeError("Isolation or completion failure")
-        text = (folder / "answer.txt").read_text().strip()
+        text = (folder / "answer.txt").read_text(encoding="utf-8").strip()
         if text.startswith("```json") and text.endswith("```"):
             text = text[7:-3].strip()
         result = json.loads(text)
@@ -124,4 +124,4 @@ if __name__ == "__main__":
     for k in ("folder", "role", "prompt", "model", "effort"):
         p.add_argument(k)
     x = p.parse_args()
-    isolated(x.folder, x.role, Path(x.prompt).read_text(), x.model, x.effort)
+    isolated(x.folder, x.role, Path(x.prompt).read_text(encoding="utf-8"), x.model, x.effort)

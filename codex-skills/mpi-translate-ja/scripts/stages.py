@@ -312,7 +312,7 @@ def check_recall(root, version):
             prompt = load(path / "request.json")["messages"][0]["content"]
         else:
             path = folder / name
-            prompt = (path / "prompt.txt").read_text()
+            prompt = (path / "prompt.txt").read_text(encoding="utf-8")
         result = get_raw(path)
         if doc["result"] != result or prompt != post_prompt(
             root, role, rows, question_file=question_file

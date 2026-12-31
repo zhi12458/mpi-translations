@@ -198,7 +198,7 @@ def materialize(root, out):
     if errors:
         raise ValueError(errors)
     lines(base / "chinese-semantic-segmentation.jsonl", records)
-    (base / "chinese-semantic-segmentation.dj").write_text("".join(source_lines))
+    (base / "chinese-semantic-segmentation.dj").write_bytes("".join(source_lines).encode())
     save(root / "work/segmented.json", overview)
     return len(overview), sum(bool(r["changes"]) for r in records)
 
@@ -206,7 +206,7 @@ def materialize(root, out):
 def close_review(root):
     base = root / "semantic"
     records = [
-        json.loads(s) for s in (base / "chinese-semantic-segmentation.jsonl").read_text().splitlines()
+        json.loads(s) for s in (base / "chinese-semantic-segmentation.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     changed = [r for r in records if r["changes"]]
     if not changed:
@@ -233,7 +233,7 @@ def close_review(root):
     ):
         raise ValueError("Segmentation requires revision")
     results = []
-    readable = (base / "source.dj").read_text().splitlines(keepends=True)
+    readable = (base / "source.dj").read_text(encoding="utf-8").splitlines(keepends=True)
     overview = load(root / "work/segmented.json")
     for r, d in zip(changed, reviewed["rows"]):
         if d["decision"] == "revised_approved":
@@ -268,6 +268,6 @@ def close_review(root):
         )
     lines(base / "chinese-semantic-segmentation-review.jsonl", results)
     lines(base / "chinese-semantic-segmentation.jsonl", records)
-    (base / "chinese-semantic-segmentation.dj").write_text("".join(readable))
+    (base / "chinese-semantic-segmentation.dj").write_bytes("".join(readable).encode())
     save(root / "work/approved.json", overview)
     return results

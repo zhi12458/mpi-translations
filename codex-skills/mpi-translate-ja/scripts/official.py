@@ -1,15 +1,14 @@
 """Audited, single-attempt official API transport. Workspaces have independent authorizations."""
 
 import datetime
-import fcntl
-import getpass
 import hashlib
 import json
 import os
-import subprocess
 import tempfile
 from pathlib import Path
 from urllib import error, request
+
+from credentials_ja import lookup
 
 ENDPOINTS = {
     "deepseek": "https://api.deepseek.com/chat/completions",
@@ -51,29 +50,7 @@ def stamp():
 
 
 def secret(provider):
-    key = os.environ.get(provider.upper() + "_API_KEY", "").strip()
-    if not key and provider == "deepseek":
-        key = subprocess.run(
-            [
-                "security",
-                "find-generic-password",
-                "-a",
-                getpass.getuser(),
-                "-s",
-                "mpi-deepseek-review",
-                "-w",
-            ],
-            capture_output=True,
-            timeout=12,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    elif not key:
-        key = (
-            (Path.home() / ".config/mpi-translations/credentials/sakana-api-key.txt")
-            .read_text()
-            .strip()
-        )
+    key = lookup(provider)
     if not key:
         raise ValueError("Missing API credential")
     return key
@@ -134,8 +111,15 @@ def reserve(root, provider, role, digest, retry=False):
     auth = load(root / "authorization.json")
     runs = root / "calls"
     runs.mkdir(exist_ok=True)
-    with (runs / ".lock").open("a") as lk:
-        fcntl.flock(lk, fcntl.LOCK_EX)
+    with (runs / ".lock").open("a+b") as lk:
+        # Both platforms release the reservation lock on descriptor close.
+        if os.name == "nt":
+            import msvcrt
+            lk.seek(0)
+            msvcrt.locking(lk.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lk, fcntl.LOCK_EX)
         receipts = sorted(runs.glob(provider + "-*/receipt.json"))
         for p in reversed(receipts):
             item = load(p)
@@ -218,7 +202,7 @@ def stream_body(lines, path, receipt):
     receipt["finish_reason"] = finish
     if finish != "stop" or not receipt.get("id") or not receipt.get("model"):
         raise RuntimeError("Incomplete provider response")
-    text = (path / "answer.txt").read_text().strip()
+    text = (path / "answer.txt").read_text(encoding="utf-8").strip()
     if text.startswith("```json") and text.endswith("```"):
         text = text[7:-3].strip()
     return json.loads(text)

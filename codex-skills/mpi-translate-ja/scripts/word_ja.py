@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import hashlib
 import json
 import re
@@ -17,7 +18,10 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor
 
-MINCHO, GOTHIC, SONG = "Hiragino Mincho ProN", "Hiragino Sans", "Songti SC"
+if sys.platform == "win32":
+    MINCHO, GOTHIC, SONG, HEI = "Yu Mincho", "Yu Gothic", "SimSun", "Microsoft YaHei"
+else:
+    MINCHO, GOTHIC, SONG, HEI = "Hiragino Mincho ProN", "Hiragino Sans", "Songti SC", "PingFang SC"
 INK, TEAL, MUTED = "202A2A", "1C514B", "526661"
 STYLES = {
     "title": "Title",
@@ -163,7 +167,7 @@ def styles(doc):
     setup("Reference", MINCHO, 9, 17, 2, 3, MUTED)
     setup("Original", SONG, 10.5, 18, 7, 6, MUTED, lang="zh-CN")
     setup("Japanese Cell", GOTHIC, 9, 17)
-    setup("Chinese Cell", "PingFang SC", 9, 17, after=3, color=MUTED, lang="zh-CN")
+    setup("Chinese Cell", HEI, 9, 17, after=3, color=MUTED, lang="zh-CN")
     setup("Folio", GOTHIC, 8, 13, color=MUTED)
     label = doc.styles.add_style("Source ID", WD_STYLE_TYPE.CHARACTER)
     font(label, "Arial", 8, TEAL, bold=True)
@@ -192,7 +196,7 @@ def new_document(bilingual, status, title):
     )
     label = footer.add_run(("中日对照　" if bilingual else "日本語版　") + labels[status][bilingual])
     if bilingual:
-        font(label, "PingFang SC", 8, MUTED, "zh-CN")
+        font(label, HEI, 8, MUTED, "zh-CN")
     footer.add_run().add_tab()
     footer._p.append(element("fldSimple", instr="PAGE"))
     return doc

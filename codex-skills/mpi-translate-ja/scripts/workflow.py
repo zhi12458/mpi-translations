@@ -30,13 +30,10 @@ from stages import (
 
 
 def validator(root, stage):
-    tool = (
-        Path.home()
-        / ".codex/skills/mpi-strategy-t1-codex/scripts/validate_semantic_segmentation.py"
-    )
+    tool = Path(__file__).resolve().parents[1] / "vendor/validate_semantic_segmentation.py"
     report = subprocess.run(
-        [sys.executable, str(tool), str(root / "semantic"), "--stage", stage],
-        text=True,
+        [sys.executable, "-X", "utf8", str(tool), str(root / "semantic"), "--stage", stage],
+        encoding="utf-8",
         stdout=subprocess.PIPE,
         check=False,
     )
@@ -78,7 +75,7 @@ def draft(root, model, effort, genre, audience, attempt="draft"):
     validator(root, "review")
     overview = load(root / "work/approved.json")
     # Roles are translation hints, never sent to the independent reviewers.
-    segments = (root / "semantic/chinese-semantic-segmentation.jsonl").read_text().splitlines()
+    segments = (root / "semantic/chinese-semantic-segmentation.jsonl").read_text(encoding="utf-8").splitlines()
     hints = {r["origin"]: r["meaning_units"] for r in map(json.loads, segments)}
     en = load(root / "work/english.json")
     en_by_id = {r["id"]: r["en"] for r in en}
@@ -183,16 +180,18 @@ def local_review(root, folder, role, rows, model, effort, old=None):
 
 def check_rubric(root):
     manifest = load(root / "inputs/manifest.json")
-    if manifest["rules"]["sha256"] != scoring.MANUAL_SHA256:
+    manual = manifest["rules"]["sha256"]
+    if manual not in (scoring.MANUAL_SHA256, scoring.PUBLIC_MANUAL_SHA256):
         raise ValueError("Check the rubric against the selected manual before scoring")
     if sha((root / "inputs/rules.json").read_bytes()) != manifest["artifacts"]["rules.json"]:
         raise ValueError("The extracted rules changed after preparation")
+    return manual
 
 
 def score_rows(root, rows):
-    check_rubric(root)
+    manual = check_rubric(root)
     seg = {s["id"]: s["split"] for s in load(root / "work/approved.json")}
-    return [dict(r, units=seg[r["id"]].split("｜")) for r in rows]
+    return [dict(r, manual_sha256=manual, units=seg[r["id"]].split("｜")) for r in rows]
 
 
 def score_evidence(folder, score):
@@ -226,9 +225,11 @@ def checked_score(root, version, rows, *, require_eligible=True):
     check_notes(root, version, rows)
     folder = root / "versions" / version
     score = load(folder / "score.json")
-    scope = scoring.make_scope(score_rows(root, rows))
+    scoped = score_rows(root, rows)
+    scope = scoring.make_scope(scoped)
     if (
-        not score.get("evidence_sha256")
+        score.get("manual_sha256") != scoped[0]["manual_sha256"]
+        or not score.get("evidence_sha256")
         or score["evidence_sha256"] != score_evidence(folder, score)
         or any(score[key] != scope[key] for key in ("target_sha256", "scope_sha256"))
     ):

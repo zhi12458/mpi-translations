@@ -201,7 +201,7 @@ def main():
         from finish import get_raw
 
         result = get_raw(folder)
-        if (folder / "prompt.txt").read_text() != prompt(data):
+        if (folder / "prompt.txt").read_text(encoding="utf-8") != prompt(data):
             raise ValueError("Candidates changed after review")
     evidence = {
         "base_sha256": digest,
