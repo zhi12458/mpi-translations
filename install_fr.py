@@ -145,8 +145,8 @@ def install(home, source=SOURCE, *, with_omp=False):
                 path.write_bytes(data)
             venv.EnvBuilder(with_pip=True).create(version / "env")
             run(py, "-m", "pip", "install", "--disable-pip-version-check", "--only-binary=:all:", *REQUIREMENTS)
-        run(py, "-I", "-B", sk / "scripts/mpi_update.py", "--help")
-        run(py, "-I", "-B", sk / "scripts/mpi_keys.py", "--help")
+        run(py, "-I", "-X", "utf8", "-B", sk / "scripts/mpi_update.py", "--help")
+        run(py, "-I", "-X", "utf8", "-B", sk / "scripts/mpi_keys.py", "--help")
         run(py, "-B", sk / "scripts/mpi_sample.py", "fr")
         if with_omp:
             run(py, "-B", sk / "scripts/omp_fr.py", "--install")
