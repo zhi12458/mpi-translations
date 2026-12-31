@@ -115,18 +115,37 @@ def inside(path, directory):
     return result
 
 
-def start(project, source):
+def start(project, source, task=None):
     scope(project)
     src = inside(source, project)
     if src.is_relative_to(project / "MPI-譯稿"):
         raise ValueError("請選擇原稿，避免把工作目錄當原稿")
-    route = classify(src)
     parent = project / "MPI-譯稿"
     if parent.is_symlink():
         raise ValueError("輸出目錄不能是連結")
-    task = parent / (
-        datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
-    )
+    new = task is None
+    if new:
+        task = parent / (
+            datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+        )
+    elif task.parent != parent or task.is_symlink() or (task / "source.json").exists():
+        raise ValueError("無效的開工目錄")
+    flow = None
+    if (HERE / "flow.json").exists():
+        from mpi_update import resolve
+        flow = resolve("en", task, resume=not new)
+        if flow["status"] == "legacy":
+            raise ValueError("缺少本篇版本記錄")
+        if Path(flow["skill"]) != HERE:
+            if not new:
+                raise ValueError("請使用本篇原版本")
+            import subprocess
+            result = subprocess.check_output([
+                flow["python"], "-E", "-s", "-X", "utf8", "-B",
+                Path(flow["skill"]) / "mpi.py", project, "start", src, "--task", task,
+            ], cwd=flow["skill"])
+            return {**json.loads(result), "workflow": flow}
+    route = classify(src)
     for name in ("source", "review", "build", "output"):
         (task / name).mkdir(parents=True, exist_ok=False)
     copy = task / "source" / src.name
@@ -142,7 +161,7 @@ def start(project, source):
     }
     save(task / "source.json", info)
     refs = pin("en", task, ROOT / "repos/mpi-translations/references/guide")
-    return {**info, "task": str(task), "consent": permitted(project), "references": refs}
+    return {**info, "workflow": flow, "task": str(task), "consent": permitted(project), "references": refs}
 
 
 def checked_task(project, path):
@@ -155,6 +174,10 @@ def checked_task(project, path):
         or digest(inside(task / "source" / info["source"], task)) != info["sha256"]
     ):
         raise ValueError("請重新核對專案和原文")
+    if (task / ".mpi-flow-en.json").exists():
+        from mpi_update import resolve
+        if Path(resolve("en", task, resume=True)["skill"]) != HERE:
+            raise ValueError("請以本篇原版本續做")
     return task
 
 
@@ -201,6 +224,7 @@ def main():
             cmd.add_argument("--explicit-consent", action="store_true", required=True)
         if name == "start":
             cmd.add_argument("source", type=Path)
+            cmd.add_argument("--task", type=Path)
         if name in ("review", "outputs"):
             cmd.add_argument("task", type=Path)
         if name == "review":
@@ -212,7 +236,8 @@ def main():
     project = a.project.resolve(strict=True)
     current = scope(project)
     verify()
-    paths()
+    if a.action != "start":
+        paths()
     if a.action == "authorize":
         save(
             permit_path(project),
@@ -221,7 +246,7 @@ def main():
     if a.action == "revoke":
         permit_path(project).unlink(missing_ok=True)
     if a.action == "start":
-        return start(project, a.source)
+        return start(project, a.source, a.task)
     if a.action == "review":
         return send(project, a.task, a.role, a.prompt)
     if a.action == "outputs":

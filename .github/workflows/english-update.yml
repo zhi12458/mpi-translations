@@ -1,0 +1,38 @@
+name: English workflow update
+on:
+  workflow_dispatch:
+  push:
+    branches: ['main', 'release/en-*']
+    paths:
+      - distribution/app/**
+      - distribution/updates/*.py
+      - distribution/*.py
+      - .github/workflows/english-update.yml
+permissions:
+  contents: read
+jobs:
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            distribution
+            references/guide
+            codex-skills/mpi-translate-fr
+            codex-skills/mpi-translate-ja
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r distribution/app/requirements.txt
+      - run: python -m unittest discover -s distribution/updates
+      - run: python -m unittest discover -s distribution

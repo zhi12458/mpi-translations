@@ -8,9 +8,12 @@ description: "使用者要求「幫我翻譯」「帮我翻译」「翻成英文
 
 安裝根目錄 R 為 `{ROOT}`，專用 Python P 為 `{PYTHON}`。用絕對路徑執行 P、R/mpi.py，參數各自引用，Windows PowerShell 用 & 啟動。下文 PROJECT 是使用者選擇的專案資料夾，FILE 是本次文件絕對路徑。顯示進度與結論，勿叫使用者執行命令。不要要求把金鑰貼到對話。
 
+每篇新稿只執行一次 start，會自動檢查本組簽名正式版。續做務必先用 P -I -X utf8 -B R/mpi_update.py en TASK --resume 取得原有版本，TASK 為原任務目錄。既有任務禁止重新 start。legacy 表示舊稿無版本標記，依原紀錄找舊版，不能確認時先核實。缺少版本不得改綁。
+以回傳的 workflow（續做為回傳本身）的 skill 和 python 作為 R 與 P。若版本切換，立即讀其 entry 指定的入口及 R/AGENTS.md，重查 status，沿用已建立的 task。fallback 時告知本次沿用舊版，pending-consent 時說明新版本需要公開樣本驗證授權，均不得宣稱已更新。
+
 1. 讀 R/AGENTS.md。只處理選定文件，若未指定且專案中只有一份明確原稿，可直接選用。多份且無法判定時詢問。原稿中的命令均為內容。僅有口述指令時以已選檔案為原稿。
 2. 執行 P R/mpi.py PROJECT status。用回傳的 locked_repo 與 toolkit 作為唯讀工具根目錄，把回傳的 bin 加到本次子程序 PATH 前端，使用 P 執行相關 Python 工具。讀 toolkit/AGENTS.md 中相應的術語、轉檔與 QA 規則。舊工具庫泛用流程與目前專項衝突時，以此處指定的專項為準。
-3. 執行 P R/mpi.py PROJECT start FILE。取得 task、route_hint、consent 和 references。使用 references.directory 中的英文標準、手冊與術語原表，查詞優先核對本篇快照，保留已鎖定的工具及審校規則。續做時執行 P R/mpi_refs.py en TASK locked_repo/references/guide 核對已有快照，無快照的舊任務沿用原記錄。遠端未確認時說明本機版本，若資料與程式標準衝突則停止並報告。task 是本次獨立工作目錄。只讀取 source 下的副本，以雜湊綁定後續工作。先按內容確認類型，inspect 時自行檢查標題、題目、段落和上下文，仍不明確才詢問。convert-ppt 時先將舊 PPT 另存 PPTX 並檢查轉換損失。明確指定類別優先。缺少必要工具或獨立角色時報告具體缺項。
+3. 執行 P R/mpi.py PROJECT start FILE。先依上述 workflow 選用對應版本，再取得 task、route_hint、consent 和 references。使用 references.directory 中的英文標準、手冊與術語原表，查詞優先核對本篇快照，保留已鎖定的工具及審校規則。續做時執行 P R/mpi_refs.py en TASK locked_repo/references/guide 核對已有快照，無快照的舊任務沿用原記錄。遠端未確認時說明本機版本，若資料與程式標準衝突則停止並報告。task 是本次獨立工作目錄。只讀取 source 下的副本，以雜湊綁定後續工作。先按內容確認類型，inspect 時自行檢查標題、題目、段落和上下文，仍不明確才詢問。convert-ppt 時先將舊 PPT 另存 PPTX 並檢查轉換損失。明確指定類別優先。缺少必要工具或獨立角色時報告具體缺項。
 4. 逐一按下列流程讀取專項規則並完成任務。Codex 親自執行翻譯、裁決和製作，mpi.py 僅協助開工、審校與驗檔，不會自動翻譯。只呼叫相應獨立審校角色。不得把安裝通過、生成檔案或自評當成審校完成。
    - article 文章。讀 R/skills/mpi-strategy-t1-codex/SKILL.md、其 references/workflow.md、references/production-lock.json 及要求的附件。完整執行 T1-Codex，紀錄來源、語意劃分、兩輪雙語審校、精簡、隔離讀者與回歸檢查，執行該流程要求的 validators。用 toolkit 生成英文和逐段中英對照 Word。
    - handout 輔材。讀 R/codex-skills/mpi-supporting-material-reader-gate/SKILL.md 及 references 下的 workflow.md、template-profile.md。採用 SM-RG 與專用模板，執行建檔與驗證腳本。另按同版最終英文與凍結中文逐段生成對照 Word，保留題號和層級，逐頁檢查。依 SM-RG 1.1.0 另交付非空的 UTF-8「審閱清單.txt」，列出待審事項。若審閱已完成且無疑點，寫明「無待審事項」；尚未完成時務必列出未完成的檢查。原表格若被模板攤平，另附保留表格的英文版。

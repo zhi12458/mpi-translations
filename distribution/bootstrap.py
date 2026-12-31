@@ -41,6 +41,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--confirm-public-smoke", action="store_true")
     ap.add_argument("--replace-key", action="store_true")
+    ap.add_argument("--allow-update-smoke", action="store_true")
+    ap.add_argument("--automatic", action="store_true")
     ap.parse_args()
     if not (3, 11) <= sys.version_info[:2] < (3, 15):
         raise SystemExit("請用 Python 3.11 至 3.14，建議 3.12。")

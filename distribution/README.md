@@ -40,3 +40,9 @@ build.py 只讀取清單內檔案。基礎 T1 為 af795df6，T1-Codex 為 59c0c7
 3. 建好建置目錄的 delivery 和 media 子資料夾。執行 `python make_guide.py 建置目錄`。以 Chrome 列印 A4 快速指南，確認只有一頁，測試複製按鈕和純文字備份。教學錄製只使用不含下載連結的 demo.html。tutorial 內保存影片旁白、畫面及輸出程式，錄製與驗證用 Chrome、Playwright、macOS 中文語音和 FFmpeg。錄製需要相應的示範密碼框及公開樣本預覽。
 4. 本次下載位置的管理網址僅存於維護者本機，見相鄰的「管理入口.txt」。停用時在 GitHub 移除本版 Gist，另查原網址是否仍被快取。已下載副本不會跟著消失。退回舊版可重新發送上一版已驗證的提示詞。舊的技能入口可在新版目錄的 previous-entry.md 找回（若存在）。
 5. 要停用本機技能，先把對應 SKILL.md 移到技能目錄外的私人備份位置，重新開啟對話。保留譯稿、憑證和專案資料。更動系統憑證前須先核對共用狀況。
+
+## 英語簽名自動更新
+
+用 build.py 的 `--channel` 傳入固定的未列出英文更新 Gist ID。首次發行後沿用該 ID，逐版遞增 build.py 的 flow.json 序號。依上述步驟測試並回下載，使用 `python updates/sign.py en "$FLOW" "$URL" "$PACKAGE" > "$OUT/en.json"` 簽署，再替換該 Gist 內的 en.json。參見[簽章維護](updates/README.md)。下載連結不入庫。
+
+start 在新稿開工前查簽名正式版。未同意日後公開樣本費用時回傳 pending-consent 並保留原版。使用者明確同意後可用 --confirm-public-smoke --allow-update-smoke 啟用。要撤回後續公開樣本授權，移走家目錄 .mpi-codex/allow-update-smoke。每版只自動嘗試一次付費驗證，失敗時保留原版，由使用者同意後再手動驗證。公開樣本授權不包含私稿。保留每篇 .mpi-flow-en.json 與對應版本。舊稿無標記時核對歷史版本。

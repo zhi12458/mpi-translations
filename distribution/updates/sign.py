@@ -6,7 +6,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from mpi_update import canonical, verify
 
 parser = argparse.ArgumentParser()
-parser.add_argument("language", choices=("fr", "ja"))
+parser.add_argument("language", choices=("fr", "ja", "en"))
 parser.add_argument("sequence", type=int)
 parser.add_argument("url")
 parser.add_argument("package", type=Path)

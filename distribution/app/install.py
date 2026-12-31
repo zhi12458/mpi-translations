@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -105,15 +106,13 @@ def omp():
     name = "omp-" + target()
     BIN.mkdir(exist_ok=True)
     exe = BIN / EXE
-    url = "https://api.github.com/repos/can1357/oh-my-pi/releases/latest"
-    with urllib.request.urlopen(url, timeout=45) as response:
-        release = json.load(response)
-    asset = next(x for x in release["assets"] if x["name"] == name)
-    url = asset["browser_download_url"]
-    if not url.startswith(
-        "https://github.com/can1357/oh-my-pi/releases/download/"
-    ) or not asset.get("digest", "").startswith("sha256:"):
+    base = "https://github.com/can1357/oh-my-pi/releases/latest/download/"
+    with urllib.request.urlopen(base + "SHA256SUMS.txt", timeout=45) as response:
+        lines = response.read().decode().splitlines()
+    hashes = [parts[0] for line in lines if len(parts := line.split()) == 2 and parts[1] == name]
+    if len(hashes) != 1 or not re.fullmatch("[a-f0-9]{64}", hashes[0]):
         raise SystemExit("無法核對官方版本，請稍後再試。")
+    url = base + name
     with tempfile.TemporaryDirectory(dir=BIN) as temp:
         file = Path(temp) / EXE
         with (
@@ -121,7 +120,7 @@ def omp():
             file.open("wb") as out,
         ):
             shutil.copyfileobj(response, out)
-        if "sha256:" + digest(file) != asset["digest"]:
+        if digest(file) != hashes[0]:
             raise SystemExit("OMP 下載驗證失敗，未啟用。")
         file.chmod(0o755)
         file.replace(exe)
@@ -331,7 +330,16 @@ def prepare():
     repo = ROOT / "repos/mpi-translations"
     if not repo.exists():
         print("正在下載並核對 MPI 及 toolkit 的固定版本…", flush=True)
-        t1_bootstrap.prepare_repositories(ROOT, lock)
+        for previous in (HOME / ".mpi-codex/versions").glob("*/runtime/repos/mpi-translations"):
+            try:
+                t1_runtime.verify_repo(previous, lock["mpi_translations"])
+                t1_runtime.verify_repo(previous / "toolkit", lock["translation_toolkit"])
+            except (OSError, t1_runtime.StrategyT1Error):
+                continue
+            t1_bootstrap.prepare_repositories(ROOT, lock, previous, previous / "toolkit")
+            break
+        else:
+            t1_bootstrap.prepare_repositories(ROOT, lock)
     t1_bootstrap.repository_evidence(repo, repo / "toolkit", lock)
     print("四類流程與本機依賴已核對。DeepSeek 連線須另行驗證。", flush=True)
 
@@ -413,18 +421,23 @@ def activate():
     new = (
         entry.replace("{ROOT}", str(HERE)).replace("{PYTHON}", sys.executable).encode()
     )
+    atomic(HERE / "installed.md", new)
+    atomic(HERE / "id", HERE.name.encode())
     if dest.exists() and dest.read_bytes() != new:
         atomic(HERE / "previous-entry.md", dest.read_bytes())
     atomic(dest, new)
 
 
-def connect(replace=False):
+def connect(replace=False, automatic=False):
     import credential_store as vault
     import keyring
 
-    entry_destination()
+    dest = entry_destination()
+    prior = dest.read_bytes() if dest.exists() else None
     svc, user = vault.policy()
     old = keyring.get_password(svc, user)
+    if automatic and (replace or not old):
+        raise SystemExit("自動升級不設定金鑰。")
     changed = False
     pending = b'{"provider_ready":false}'
     atomic(READY, pending)
@@ -442,6 +455,8 @@ def connect(replace=False):
             )
             raise
         atomic(READY, json.dumps(report, indent=2).encode())
+        if (dest.read_bytes() if dest.exists() else None) != prior:
+            raise SystemExit("入口已變動，停止切換。")
         activate()
     except BaseException:
         try:
@@ -463,15 +478,32 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--confirm-public-smoke", action="store_true")
     parser.add_argument("--replace-key", action="store_true")
+    parser.add_argument("--allow-update-smoke", action="store_true")
+    parser.add_argument("--automatic", action="store_true")
     args = parser.parse_args()
+    permission = HOME / ".mpi-codex/allow-update-smoke"
+    if args.automatic and (args.replace_key or not permission.is_file()):
+        parser.error("未授權自動驗證。")
+    if args.allow_update_smoke and not args.confirm_public_smoke:
+        parser.error("須先同意公開樣本測試。")
     if sys.version_info < (3, 11) or sys.prefix == sys.base_prefix:
         raise SystemExit("請在專用 Python 3.11 以上虛擬環境安裝。")
     if args.replace_key and not args.confirm_public_smoke:
         parser.error("更換金鑰須確認公開樣本測試。")
     entry_destination()
     prepare()
-    if args.confirm_public_smoke:
+    import mpi_update
+    if args.automatic:
+        if mpi_update.active(HERE.parent, entry_destination()) == HERE:
+            raise SystemExit("不可自動重新驗證現用版本。")
+        # Never spend quota repeatedly after an unsuccessful verification.
+        with (HERE / "automatic-attempt").open("xb"):
+            pass
+        connect(automatic=True)
+    elif args.confirm_public_smoke:
         connect(args.replace_key)
+        if args.allow_update_smoke:
+            atomic(permission, b"public samples only")
 
 
 if __name__ == "__main__":

@@ -50,7 +50,7 @@ def apply_codex_policy(files):
     return sha(patch)
 
 
-def build(mpi, strategy, out):
+def build(mpi, strategy, out, channel=None):
     mpi_rev = subprocess.check_output(
         ["git", "-C", str(mpi), "rev-parse", "--verify", "HEAD"], text=True
     ).strip()
@@ -96,6 +96,13 @@ def build(mpi, strategy, out):
         files[name] = project_file(name)
     for name in ["install.py", "mpi.py", "mpi_refs.py", "entry.md", "requirements.txt", "AGENTS.md"]:
         files[name] = (HERE / "app" / name).read_bytes()
+    updater = (HERE / "updates/mpi_update.py").read_bytes()
+    if channel is not None:
+        if not re.fullmatch("[0-9a-f]{32}", channel):
+            raise ValueError("Invalid channel")
+        updater = updater.replace(b"@EN_CHANNEL@", channel.encode())
+    files["mpi_update.py"] = updater
+    files["flow.json"] = b'{"sequence":1}'
     for name, data in files.items():
         if re.search(
             rb"(/Users/[^/\s]+/|sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY)",
@@ -142,4 +149,5 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     for name in ("mpi", "strategy", "out"):
         ap.add_argument(name, type=Path)
+    ap.add_argument("--channel")
     build(**vars(ap.parse_args()))

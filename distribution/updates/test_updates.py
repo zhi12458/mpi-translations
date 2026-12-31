@@ -14,7 +14,8 @@ import mpi_update as flow
 
 def fixture(key, lang, seq, body):
     url = ("https://github.com/zhi12458/mpi-translations/releases/download/fr-test/mpi-fr-setup.zip"
-           if lang == "fr" else "https://gist.githubusercontent.com/zhi12458/abcdef/raw/def/mpi_ja_setup.py")
+           if lang == "fr" else "https://gist.githubusercontent.com/zhi12458/abcdef/raw/def/mpi_setup.py"
+           if lang == "en" else "https://gist.githubusercontent.com/zhi12458/abcdef/raw/def/mpi_ja_setup.py")
     release = dict(language=lang, sequence=seq, channel="stable", url=url,
                    sha256=hashlib.sha256(body).hexdigest())
     return flow.canonical(dict(release=release, signature=key.sign(flow.canonical(release)).hex()))

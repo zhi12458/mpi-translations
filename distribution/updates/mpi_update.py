@@ -17,6 +17,7 @@ PUBLIC = "5f1474b75d5f186289099f315a823f9bd6fccab9b135203b00b3472e3e5884b7"
 REPO = "zhi12458/mpi-translations"
 JA_CHANNEL = "@JA_CHANNEL@"
 CHANNEL = {
+    "en": "https://gist.githubusercontent.com/zhi12458/@EN_CHANNEL@/raw/en.json",
     "fr": f"https://raw.githubusercontent.com/{REPO}/main/distribution/updates/fr.json",
     "ja": f"https://gist.githubusercontent.com/zhi12458/{JA_CHANNEL}/raw/ja.json",
 }
@@ -37,6 +38,8 @@ def verify(lang, raw):
         raise ValueError("无效的正式发布记录")
     pattern = (rf"https://github\.com/{REPO}/releases/download/fr-[\w.-]+/mpi-fr-setup\.zip"
                if lang == "fr" else
+               r"https://gist\.githubusercontent\.com/zhi12458/[0-9a-f]+/raw/[0-9a-f]+/mpi_setup\.py"
+               if lang == "en" else
                r"https://gist\.githubusercontent\.com/zhi12458/[0-9a-f]+/raw/[0-9a-f]+/mpi_ja_setup\.py")
     if not re.fullmatch(pattern, data["url"]):
         raise ValueError("非正式下载地址")
@@ -65,6 +68,9 @@ def apply(lang, release):
             if not (folder / "codex-skills/mpi-translate-fr/SKILL.md").is_file():
                 raise ValueError("缺少法语程序")
             args = ["install_fr.py"]
+        elif lang == "en":
+            (folder / "mpi_setup.py").write_bytes(data)
+            args = ["mpi_setup.py", "--automatic"]
         else:
             (folder / "mpi_ja_setup.py").write_bytes(data)
             args = ["mpi_ja_setup.py", "--with-omp"]
@@ -73,10 +79,19 @@ def apply(lang, release):
                        cwd=folder, check=True, stdout=sys.stderr)
 
 
+def entry(v):
+    return v / ("installed.md" if v.parent.name == "versions" else "entry.md")
+
+
+def python(v):
+    return v / (PY.replace("env/", ".venv/") if v.parent.name == "versions" else PY)
+
+
 def versions(base):
-    for v in base.glob("v-*"):
-        if (not v.is_symlink() and (v / "entry.md").is_file() and (v / "id").is_file()
-                and (v / PY).is_file()):
+    pattern = "*" if base.name == "versions" else "v-*"
+    for v in base.glob(pattern):
+        if (not v.is_symlink() and entry(v).is_file() and (v / "id").is_file()
+                and python(v).is_file()):
             yield v
 
 
@@ -85,7 +100,7 @@ def active(base, dest):
         raise ValueError("保留自定义入口")
     content = dest.read_bytes()
     for v in versions(base):
-        if (v / "entry.md").read_bytes() == content:
+        if entry(v).read_bytes() == content:
             return v
     raise ValueError("入口已修改，保留原件")
 
@@ -99,6 +114,9 @@ def resolve(lang, task, *, resume=False, home=None):
     home = home or Path.home()
     base = home / (".mpi-" + lang)
     dest = home / f".agents/skills/mpi-translate-{lang}/SKILL.md"
+    if lang == "en":
+        base = home / ".mpi-codex/versions"
+        dest = home / ".agents/skills/mpi-translate/SKILL.md"
     marker = task / f".mpi-flow-{lang}.json"
     if marker.exists():
         pin = json.loads(marker.read_bytes())
@@ -128,8 +146,8 @@ def resolve(lang, task, *, resume=False, home=None):
         pin = dict(version=v.name, id=(v / "id").read_text(), sequence=sequence(v))
         with marker.open("xb") as out:
             out.write(canonical(pin))
-    return dict(status=status, entry=str(v / "entry.md"), python=str(v / PY),
-                skill=str(v / f"codex-skills/mpi-translate-{lang}"), **pin)
+    return dict(status=status, entry=str(entry(v)), python=str(python(v)),
+                skill=str(v if lang == "en" else v / f"codex-skills/mpi-translate-{lang}"), **pin)
 
 
 def refresh(lang, base, dest):
@@ -139,6 +157,8 @@ def refresh(lang, base, dest):
         release = verify(lang, fetch(CHANNEL[lang], 16384))
         status = "current"
         if release["sequence"] > sequence(v):
+            if lang == "en" and not (base.parent / "allow-update-smoke").is_file():
+                return v, "pending-consent"
             apply(lang, release)
             v = active(base, dest)
             if sequence(v) != release["sequence"]:
@@ -150,7 +170,7 @@ def refresh(lang, base, dest):
         if current != old:
             with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
                 backup = Path(tmp) / "entry"
-                backup.write_bytes((old / "entry.md").read_bytes())
+                backup.write_bytes(entry(old).read_bytes())
                 if active(base, dest) == current:
                     backup.replace(dest)
         v = old
