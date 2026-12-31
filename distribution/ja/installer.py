@@ -1,0 +1,128 @@
+"""MPI Japanese installer. build.py appends a verified, versioned payload."""
+import argparse
+import base64
+from contextlib import ExitStack
+import hashlib
+import io
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import venv
+import zipfile
+
+NAME = "mpi-translate-ja"
+REL = Path("codex-skills") / NAME
+PY = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
+REQUIREMENTS = ("python-docx==1.2.0", "keyring==25.7.0")
+
+
+def entry(version):
+    skill = version / REL
+    header = (skill / "SKILL.md").read_text(encoding="utf-8").split("\n---\n", 1)[0]
+    return f"""{header}
+---
+
+# MPI 中文译日语
+
+完整阅读以下日译技能与日语组工作流。安装根目录为 `{version}`，仅用于读取程序。
+- 技能 SK 为 `{skill}`，先读 SK/SKILL.md 和 SK/references/run.md。
+- 工作流为 `{version / 'references/workflows/chinese-to-japanese.md'}`。
+- 解释器 PY 为 `{version / 'env' / PY}`，用 -X utf8 -B 和脚本绝对路径。
+- 手册 RULES 为 `{skill / 'assets/manual-20261225.docx'}`。
+- 术语及读音表 GLOSSARY 为 `{skill / 'assets/glossary-20261226.xlsx'}`。
+
+新任务运行 SK/scripts/check_install.py 自检。prepare.py 的 --rules 和 --glossary 使用上述文件，
+已有任务保留对应版本、实际授权及工作记录。日译默认标准翻译。用户原稿及译稿放在用户指定的工作区，
+每篇独立目录。需要补充凭据时运行 SK/scripts/credentials_ja.py --configure，仅在本机密码框输入。
+发送材料前确认范围和两家服务各自的请求上限。未授权只准备本地材料。不得把离线自检当作真实译审。
+只有所有独立审校通过才能标为 AI-reviewed draft，具名佛法审定者核准该版日文后才能定稿。
+""".encode()
+
+
+def active(home, base, dest):
+    for root in {home / ".codex", Path(os.environ.get("CODEX_HOME") or home / ".codex")}:
+        other = root / "skills" / NAME
+        if (other.exists() or other.is_symlink()) and other.resolve() != dest.resolve():
+            raise FileExistsError(f"请先核实同名技能，保留原件 {other}")
+    if not dest.exists() and not dest.is_symlink():
+        return None
+    file = dest / "SKILL.md"
+    if not dest.is_symlink() and file.is_file() and not file.is_symlink():
+        for version in base.glob("v-*"):
+            record = version / "entry.md"
+            if record.is_file() and record.read_bytes() == file.read_bytes():
+                return version
+    raise FileExistsError(f"已有同名或人工编辑的技能，未覆盖 {dest}")
+
+
+def install(home, payload, digest):
+    if sys.version_info < (3, 11):
+        raise RuntimeError("请使用 Python 3.11 或以上版本，推荐 3.12")
+    archive = base64.b64decode(payload, validate=True)
+    if hashlib.sha256(archive).hexdigest() != digest:
+        raise ValueError("安装包校验失败")
+    with zipfile.ZipFile(io.BytesIO(archive)) as z:
+        files = {Path(n): z.read(n) for n in z.namelist()}
+        if len(files) != len(z.namelist()) or any(p.anchor or ".." in p.parts for p in files):
+            raise ValueError("安装路径无效")
+    base = home / ".mpi-ja"
+    dest = home / ".agents/skills" / NAME
+    old = active(home, base, dest)
+    base.mkdir(mode=0o700, exist_ok=True)
+    key = hashlib.sha256((digest + repr(REQUIREMENTS)).encode()).hexdigest()
+    reuse = (old and (old / "env" / PY).is_file() and (old / "id").read_text() == key
+             and (old / "entry.md").read_bytes() == entry(old)
+             and all((old / p).is_file() and (old / p).read_bytes() == data for p, data in files.items()))
+    with ExitStack() as cleanup:
+        version = old if reuse else Path(tempfile.mkdtemp(prefix="v-", dir=base))
+        python = version / "env" / PY
+        scripts = version / REL / "scripts"
+
+        def run(*args):
+            subprocess.run([python, "-E", "-s", "-X", "utf8", "-B", *args], check=True, cwd=version)
+
+        if not reuse:
+            cleanup.callback(shutil.rmtree, version, ignore_errors=True)
+            for name, data in files.items():
+                path = version / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            venv.EnvBuilder(with_pip=True).create(version / "env")
+            run("-m", "pip", "install", "--disable-pip-version-check", "--only-binary=:all:", *REQUIREMENTS)
+        run("-m", "pip", "check")
+        sample = Path(tempfile.mkdtemp(prefix="demo-", dir=base))
+        cleanup.callback(shutil.rmtree, sample, ignore_errors=True)
+        run(scripts / "check_install.py", "--demo", sample / "样稿")
+        if not reuse:
+            (version / "id").write_text(key, encoding="ascii")
+            (version / "entry.md").write_bytes(entry(version))
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+                stage = Path(tmp) / NAME
+                stage.mkdir()
+                (stage / "SKILL.md").write_bytes(entry(version))
+                if active(home, base, dest) != old:
+                    raise RuntimeError("安装期间技能入口有变，已停止切换")
+                if old:
+                    (stage / "SKILL.md").replace(dest / "SKILL.md")
+                else:
+                    stage.rename(dest)
+        cleanup.pop_all()
+    print("已复核" if reuse else "已安装", NAME, key[:12], dest)
+    print("运行环境", version)
+    print("新开对话使用 $mpi-translate-ja。尚未验证付费服务。")
+    return version
+
+
+def main(payload, digest, revision):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--configure", action="store_true", help="安装后在系统密码框内补充缺失的密钥")
+    args = parser.parse_args()
+    print("MPI 日译", revision)
+    version = install(Path.home(), payload, digest)
+    if args.configure:
+        subprocess.run([version / "env" / PY, "-E", "-s", "-X", "utf8", "-B",
+                        version / REL / "scripts/credentials_ja.py", "--configure"], check=True)
