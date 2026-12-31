@@ -443,10 +443,31 @@ def select_work(inputs):
     return manifest["source"]["sha256"], rows
 
 
-def prepare_work(root, *, scope=None, thread=None, plan=None, deepseek=None, sakana=None):
+MODES = ("standard", "focused", "research")
+
+
+def task_mode(root):
+    """An unprofiled historical run keeps its original reader protocol."""
+    record = root / "work/mode.json"
+    if not record.exists():
+        return None
+    mode = json.loads(record.read_bytes())["mode"]
+    if mode not in MODES:
+        raise ValueError("未知日译工作模式")
+    return mode
+
+
+def prepare_work(root, *, mode=None, scope=None, thread=None, plan=None, deepseek=None, sakana=None):
     source_hash, rows = select_work(root / "inputs")
     payload = json.dumps(rows, ensure_ascii=False).encode()
     files = {"work/selection.json": payload}
+    if not (root / "work/selection.json").exists():
+        mode = mode or "standard"
+        if mode not in MODES:
+            raise ValueError("未知日译工作模式")
+        files["work/mode.json"] = json.dumps({"mode": mode}).encode()
+    elif mode is not None and mode != task_mode(root):
+        raise ValueError("已有任务沿用登记模式，不能改写")
     selected = {
         "source_sha256": source_hash,
         "ids": [r["id"] for r in rows],
@@ -478,6 +499,7 @@ def prepare_work(root, *, scope=None, thread=None, plan=None, deepseek=None, sak
 def cli():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-mode", choices=("inputs", "work"), default="inputs")
+    parser.add_argument("--mode", choices=MODES, help="新任务默认为 standard，续跑沿用原登记")
     parser.add_argument(
         "--out",
         type=Path,
@@ -516,6 +538,7 @@ def cli():
                 for key, value in vars(args).items()
                 if key
                 not in (
+                    "mode",
                     "scope",
                     "thread",
                     "plan",
@@ -526,8 +549,10 @@ def cli():
                 )
             ):
                 parser.error("work 模式仅读取任务根目录下已准备的 inputs，请勿重新指定来源")
-            result = prepare_work(args.out, **provenance)
+            result = prepare_work(args.out, mode=args.mode, **provenance)
         else:
+            if args.mode:
+                parser.error("--mode 仅用于 --output-mode work")
             if not (args.source and args.rules and args.glossary):
                 parser.error("inputs 模式须指定 --source、--rules、--glossary")
             if any(v is not None for v in provenance.values()):

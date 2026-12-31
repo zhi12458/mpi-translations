@@ -113,6 +113,7 @@ class TestSemanticReport(unittest.TestCase):
             "雨停了，｜他就出门。",
             "先后顺序",
             "保留主语和指代",
+            "事件有先后",
             "人物指代不变",
             "分界准确",
             "E002",

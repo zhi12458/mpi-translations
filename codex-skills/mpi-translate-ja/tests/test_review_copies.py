@@ -65,6 +65,14 @@ class ReviewCopiesTest(unittest.TestCase):
         folder.mkdir(exist_ok=True, parents=True)
         (folder / (name + ".json")).write_text(json.dumps(data), encoding="utf-8")
 
+    def test_unmodified_draft_has_two_backtranslations_without_revision_log(self):
+        check = copies.export(self.root, ["v1"])
+        self.assertEqual(check["comments"], 0)
+        self.assertEqual(len(list(self.dest.glob("*.md"))), 2)
+        self.assertFalse(self.log.exists())
+        with self.assertRaises(ValueError):
+            copies.export(self.root, ["v3"])
+
     def test_native_comments_follow_changes_across_versions(self):
         check = copies.export(self.root, self.versions)
         self.assertEqual(check["comments"], 3)

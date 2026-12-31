@@ -59,6 +59,46 @@ class ChoiceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             choices.prepare([dict(self.rows[0], ja="聞き聞き話す")], self.cases, [], "x")
 
+    def test_added_ruby_is_first_approved_and_bound_to_replacement(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            path = root / "inputs/glossary.json"
+            api.save(path, [{"ja": "随喜の心\n随喜", "reading": "ずいきのこころ\nずいき"}])
+            api.save(root / "inputs/manifest.json", {"artifacts": {"glossary.json": api.sha(path.read_bytes())}})
+            dec = [dict(c, key=f"C{i:03}", codes={}, pick="old", suggestion=c["anchor"],
+                        accuracy="准确", reading="可读") for i, c in enumerate(self.cases, 1)]
+            old = {"base": "聞", "reading": "き"}
+            rows = [dict(self.rows[0], ruby=[old])]
+            mark = {"base": "随喜の心", "reading": "ずいきのこころ"}
+            first = dict(value="よく聞いて", reason="语序")
+            second = dict(value="随喜の心を持つ", reason="术语表", add_ruby=[mark])
+
+            def apply(overrides, source=rows):
+                return choices.apply(source, dec, overrides, root=root)
+
+            result, log = apply({"C001": first, "C002": second})
+            self.assertEqual(choices.visible(result[0]), "まずよく聞〔き〕いて、随喜の心〔ずいきのこころ〕を持つ。")
+            self.assertEqual(rows[0]["ruby"], [old])
+            self.assertEqual(log[-1]["add_ruby"], [mark])
+            for bad in (dict(second, value="別の語"), dict(second, add_ruby=[]),
+                        dict(second, add_ruby=[mark, mark]),
+                        dict(second, add_ruby=[dict(mark, reading="ずいき")]),
+                        dict(second, add_ruby=[mark, {"base": "随喜", "reading": "ずいき"}])):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    apply({"C002": bad})
+            for earlier in ([dict(id="P002", ja="随喜の心。"), *rows],
+                            [dict(rows[0], ja="随喜の心を聞き、話す。")],
+                            [*rows, dict(id="P004", ja="随喜の心。", ruby=[mark])]):
+                with self.assertRaises(ValueError):
+                    apply({"C002": second}, earlier)
+            with self.assertRaises(ValueError):
+                apply({"C001": dict(first, value="随喜の心を聞き"), "C002": second})
+            with self.assertRaises(ValueError):
+                choices.apply(rows, dec, {"C002": second})
+            path.write_text(path.read_text() + " ")
+            with self.assertRaisesRegex(ValueError, "glossary"):
+                apply({"C002": second})
+
     def test_extension_does_not_replace_initial_authorization(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

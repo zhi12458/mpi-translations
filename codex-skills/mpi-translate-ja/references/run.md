@@ -4,6 +4,8 @@
 
 ## 开始前
 
+先按[三种模式](modes.md)确定用途。新任务运行 `prepare.py --output-mode work` 时默认 `--mode standard`，可选 `focused` 或 `research`。选项记录在 `work/mode.json`，不授予外发权限。续跑时省略该选项，旧任务保留原题及原有验收方式。
+
 按 [prepare.md](prepare.md) 准备 `inputs/` 和 `work/selection.json`。优先用已确认的人工审定版本。英文参考须有匹配的哈希和审定范围，局部审定的文件用明确段号限定范围；缺失或版本不符时不附英文继续中文流程。新任务需单独取得实际授权。勿将本例的服务、上限或试译范围默认套用。
 
 `authorization.json` 是本次授权的记录，不能用脚本生成代替用户许可。DeepSeek 使用 DEEPSEEK_API_KEY 或 macOS 钥匙串 mpi-deepseek-review，Sakana 使用 SAKANA_API_KEY 或个人 MPI 凭据目录下的 sakana-api-key.txt。不得显示凭据。每家直连官方服务，所有实际请求均按独立上限计数，包括失败、分批、重试。不经 OMP。仅本地模拟测试无需凭据。
@@ -59,10 +61,24 @@ review 同时运行两个新会话的日译中、独立中日审译和 Codex 审
 run_mpi_ja_phase review --version v2 --previous v1
 run_mpi_ja_phase compare --version v2 --previous v1
 "$PY" "$S/finish.py" "$ROOT" v2 score --previous v1
-run_mpi_ja_phase read --version v2
 ```
 
 改动段连同相邻段重做双回译，未变的段落必须逐字核对后沿用先前结论。中日审译及评分仍覆盖全文。如改动会影响更远语境，扩大复查范围。双语复核后总分至少 80、准确性至少 40，全文已审、资料完整、必改及重要待决项均已解决才可进入盲读。双读者各自独立读同版全文。对应意见按原次序记录在 reader-decisions.json，含 target_sha256，以及 sakana 和 gpt-dharma 两个数组，每项含 id、decision、reason。保留原译填 retain 并列明依据。需修改时创建下一版本，再次执行回译、复核及必要的盲读。
+
+## 全文盲读和关键题
+
+完成必要的双语复核后再盲读。只用实际存在的版本。若首稿经复核无须改文，记录具体依据并用 v1。按[开放式复述](recall.md)把题目写入 `work/recall.json`，判据另存。两位读者在同一次全文盲读中各自答题。
+
+```sh
+version=v2
+run_mpi_ja_phase read --version "$version"
+J="$ROOT/versions/$version/reader-judgments.json"
+test -e "$J" || "$PY" "$S/reader_outcomes.py" "$ROOT" "$version" --template > "$J"
+# 依据预先确定的判据核对两份原答，填写 J 及 reader-decisions.json 后再运行
+"$PY" "$S/reader_outcomes.py" "$ROOT" "$version" --require-pass
+```
+
+新任务的 reviewed 导出核验准确性 50、非暂评、两组关键题和全文重要意见。可读性 48 为改进目标。未完整通过时导出 work，不能用追问回填原答。最多两轮集中修订，轻微偏好不触发改稿。首稿无需实质修订时，下面的版本列表只传 v1，回译底稿照常导出，不生成空的修订记录。
 
 ## 交付与异常
 

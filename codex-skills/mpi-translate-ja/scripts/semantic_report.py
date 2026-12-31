@@ -217,10 +217,14 @@ def build(root):
             label = f"命题 {i}" if len(units) > 1 and same_units else "命题与指代"
             line(doc, label, f"{u['logic_relation']}　{u['semantic_roles']['proposition']}")
         line(doc, "需保留的含义", analysis["protect"])
+        seen = {analysis["meaning"], analysis["protect"], ""}
         for risk in record["risk_items"]:
-            constraint = risk["constraint"] or risk["interpretation"]
-            if constraint not in (analysis["meaning"], analysis["protect"]):
-                line(doc, "难点辨析", constraint)
+            # A short confirmation does not replace the interpretation it approved.
+            for key, label in (("interpretation", "难点辨析"), ("constraint", "解释复核")):
+                value = risk[key].strip()
+                if value not in seen:
+                    line(doc, label, value)
+                    seen.add(value)
         if review:
             line(doc, "拆分复核", DECISIONS[review["decision"]] + "。" + review["reason"], True)
         if has_english:

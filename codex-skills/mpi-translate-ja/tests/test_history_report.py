@@ -93,6 +93,28 @@ class Markup(HTMLParser):
 
 
 class HistoryReport(unittest.TestCase):
+    def test_reference_edition(self):
+        result, notes = sample()
+        self.assertIn("v4 较 v2", history_report.render(result, dict(notes, baseline="v2")))
+        with self.assertRaises(ValueError):
+            history_report.render(result, dict(notes, baseline="none"))
+
+    def test_rejudged_baseline_and_critical_question_visible(self):
+        result, notes = sample()
+        result["frozen_baseline"] = {"v2": result["historical"]["v2"]}
+        result["adjudicator"] = "session <abc>"
+        case = result["cases"][0]
+        case["versions"]["v4"][0] = "U"
+        case["status"]["v4"] = "关键待确认"
+        case["review"] = dict(source="匿名复核", impact="语气", counterevidence="<上下文>",
+                              reason="待核原话", decision="U", critical=True)
+        result["paired"]["v4"].update(provisional=True, critical_pending=["K01"])
+        result["paired"]["v4"]["items"]["A1"].update(U=1, P=2)
+        page = history_report.render(result, notes)
+        for text in ("上轮封存复算", "session &lt;abc&gt;", "关键待确认，未通过 K01",
+                     "偏好 2", "待确认 1", "匿名复核", "&lt;上下文&gt;", "待核原话"):
+            self.assertIn(text, page)
+
     def test_focus_requires_evidence_and_escapes_quotes(self):
         result, notes = sample()
         row = {"id": "P002", "heading": "人物", "passed": False,

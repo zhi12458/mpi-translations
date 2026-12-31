@@ -1,5 +1,6 @@
 """Exercise term and ruby checks on synthetic, local chapter files."""
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -34,6 +35,57 @@ class TestTermCheck(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(payload), encoding="utf-8")
         return root, "v1"
+
+    def freeze_glossary(self, root, terms):
+        path = root / "inputs/glossary.json"
+        path.write_text(json.dumps(terms), encoding="utf-8")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        (root / "inputs/manifest.json").write_text(
+            json.dumps({"artifacts": {"glossary.json": digest}}), encoding="utf-8"
+        )
+        return digest
+
+    def test_frozen_glossary_for_new_japanese_ruby_only(self):
+        chapter = self.chapter([], [para(69, "随喜の心", ("随喜の心", "ずいきのこころ"))])
+        legacy, errors = term_check.report([chapter])
+        self.assertEqual(errors, 0)
+        self.assertIn("缺少该整词", legacy)
+        root, version = chapter
+        digest = self.freeze_glossary(root, [
+            term(61, "随喜心", "随喜の心", "ずいきのこころ"),
+            term(99, "其他词", "心", "こころ"),
+        ])
+        out = self.home / "glossary.md"
+        argv = [sys.executable, "-B", term_check.__file__, str(root), version, "--out", str(out)]
+        self.assertEqual(subprocess.run(argv, capture_output=True).returncode, 0)
+        text = out.read_text(encoding="utf-8")
+        self.assertIn("随喜の心 | 61 | P069", text)
+        self.assertIn("第61行", text)
+        self.assertIn("按字面命中术语表 0 行", text)
+        self.assertIn(digest, text)
+        self.assertNotIn("缺少该整词", text)
+        self.assertNotIn("其他词", text)
+        self.assertNotIn("| 心 |", text)
+        (root / "inputs/glossary.json").write_text("[]")
+        with self.assertRaisesRegex(ValueError, "glossary.json"):
+            term_check.report([chapter])
+
+    def test_frozen_glossary_keeps_ambiguous_or_missing_readings_and_catches_errors(self):
+        chapter = self.chapter([], [para(1, "乙丙丁戊", ("乙", "おつ"), ("丙", "へい"),
+                                         ("丁", "てい"), ("戊", "ぼ"))])
+        self.freeze_glossary(chapter[0], [
+            term(5, "候选", "甲\n乙", "こう\nおつ"),
+            term(8, "候选二", "乙", "きのと"),
+            term(10, "错音", "丙", "べい"),
+            term(11, "未配对", "乙丙\n丁", "てい"),
+            term(12, "长词", "戊己", "ぼき"),
+        ])
+        text, errors = term_check.report([chapter])
+        self.assertEqual(errors, 1)
+        self.assertIn("多个读音", text)
+        self.assertIn("乙 | 5、8", text)
+        self.assertIn("第10行 べい", text)
+        self.assertEqual(text.count("缺少该整词"), 2)
 
     def test_reading_positions_repeat_and_synonym_are_informational(self):
         chapter = self.chapter(
@@ -107,6 +159,51 @@ class TestTermCheck(unittest.TestCase):
         a = self.chapter([term(3, "用词", "甲", "こう", "P009")], [para(1, "甲")])
         with self.assertRaisesRegex(ValueError, "段号"):
             term_check.report([a])
+
+    def test_previous_uses_same_paragraph_all_alternatives_and_body_only(self):
+        terms = [term(7, "原词", "甲\n乙", "こう\nおつ", "P001", "P002", "P003", "P004", "P005")]
+        old = ["甲", "乙", "甲", "別の表現\n（訳注）乙。", "乙"]
+        new = ["別の表現", "甲", "本文。\n（訳注）乙。\n続き。", "別の表現", "乙"]
+        root, _ = self.chapter(terms, [dict(para(i, t), zh="原词") for i, t in enumerate(old, 1)])
+        rows = [dict(para(i, t), zh="原词") for i, t in enumerate(new, 1)]
+        path = root / "versions/v2/target.json"
+        path.parent.mkdir()
+        path.write_text(json.dumps(rows), encoding="utf-8")
+        default, _ = term_check.report([(root, "v2")])
+        self.assertNotIn("优先复核", default)
+        out = self.home / "change.md"
+        argv = [sys.executable, "-B", term_check.__file__, str(root), "v2",
+                "--previous", "v1", "--out", str(out)]
+        self.assertEqual(subprocess.run(argv, capture_output=True).returncode, 0)
+        heading = out.read_text(encoding="utf-8").split("## 注音冲突")[0]
+        self.assertIn("审定译名（2 项）", heading)
+        self.assertIn("v1 → v2 P001　术语表第7行“原词”　前版正文“甲”，本版未见", heading)
+        self.assertIn("P003　术语表第7行“原词”　前版正文“甲”，本版只在译注中出现", heading)
+        for pid in ("P002", "P004", "P005"):
+            self.assertNotIn(pid, heading)
+        for change in (dict(zh="改动中文"), dict(id="P099")):
+            changed = [dict(rows[0], **change), *rows[1:]]
+            with self.assertRaises(ValueError):
+                list(term_check.lost_terms(terms, rows, changed, "示例"))
+
+    def test_decreased_count_uses_longest_nonoverlapping_literal_forms_in_body(self):
+        # Short first, a repeated form, a contained form, and a literal punctuation mark.
+        terms = [term(3, "原词", "甲\n甲乙\n乙\n甲乙\n丙+", "こう")]
+
+        def compare(before, after):
+            old = [dict(para(1, before), zh="原词与原词")]
+            rows = [dict(para(1, after), zh="原词与原词")]
+            return list(term_check.lost_terms(terms, old, rows, "对照"))
+
+        changes = compare("甲乙と甲乙。\n（訳注）甲乙。", "甲乙。\n（訳注）甲乙と甲乙。")
+        self.assertEqual(len(changes), 1)
+        self.assertIn("前版正文“甲乙”。正文合计 2 → 1 处", changes[0])
+        self.assertIn("正文合计 2 → 1 处", compare("甲乙と丙+", "丙+")[0])
+        self.assertEqual(compare("甲乙と丙+", "乙と甲"), [])
+        self.assertEqual(compare("甲乙。\n（訳注）甲乙。", "甲乙。"), [])
+        self.assertEqual(compare("甲乙と丙", "甲"), [])
+        self.assertEqual(compare("甲", "甲乙と乙"), [])
+        self.assertIn("正文合计 2 → 0 处", compare("甲乙と乙", "別の表現")[0])
 
     def test_cli_writes_findings_but_does_not_overwrite(self):
         root, version = self.chapter([term(2, "乙", "乙", "おつ")], [para(1, "乙", ("乙", "こう"))])

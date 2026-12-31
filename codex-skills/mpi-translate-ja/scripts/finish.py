@@ -4,7 +4,9 @@ import argparse
 from pathlib import Path
 
 import scoring
+from note_check import check_notes
 from official import encode, load, save, sha
+from prepare import task_mode
 from stages import checked_target, topic, validate_review
 from workflow import (
     checked_score,
@@ -103,7 +105,7 @@ def review_blockers(folder, decisions):
 def finalize_score(root, version, previous=None):
     folder = root / "versions" / version
     rows = load(folder / "target.json")
-    checked_target(root, rows)
+    check_notes(root, version, rows)
     old = None
     if previous:
         prior_rows = load(root / "versions" / previous / "target.json")
@@ -170,7 +172,7 @@ def restore_tables(root, rows):
     return assembled
 
 
-def export(root, version, reviewed=False, destination=None):
+def export(root, version, reviewed=False, destination=None, *, bilingual_page_breaks=()):
     from word_ja import export as export_word
 
     folder = root / "versions" / version
@@ -180,10 +182,10 @@ def export(root, version, reviewed=False, destination=None):
         s = checked_score(root, version, rows)
         check_reviews(root, folder, rows, readers=True, previous=s["previous_version"])
         if (folder / "review-goals.json").exists():
-            from revision_check import verify
+            from revision_check import meets_requirements, verify
 
             goals = verify(root, version)
-            if not goals["accuracy_met"] or not goals["focus_met"]:
+            if not meets_requirements(goals):
                 raise ValueError("Task accuracy or blind reading goal unresolved. Export work draft.")
         decisions = load(folder / "reader-decisions.json")
         if decisions["target_sha256"] != s["target_sha256"]:
@@ -196,10 +198,18 @@ def export(root, version, reviewed=False, destination=None):
                 for c, f in zip(conclusions, findings)
             ):
                 raise ValueError("Unresolved or stale reader issue")
+        if task_mode(root):
+            from reader_outcomes import check_outcomes
+
+            if s["A"] != 50 or s["provisional"]:
+                raise ValueError("Accuracy not confirmed at 50/50. Export work draft.")
+            if not check_outcomes(root, version)["passed"]:
+                raise ValueError("Core comprehension or major reader issue unresolved. Export work draft.")
     complete = restore_tables(root, rows)
     save(folder / "aligned.json", complete)
     dest = destination or (root / "交付" if reviewed else folder / "工作稿")
-    return export_word(complete, dest, "reviewed" if reviewed else "work")
+    return export_word(complete, dest, "reviewed" if reviewed else "work",
+                       bilingual_page_breaks=bilingual_page_breaks)
 
 
 if __name__ == "__main__":
@@ -209,9 +219,12 @@ if __name__ == "__main__":
     p.add_argument("command", choices=("score", "work", "reviewed"))
     p.add_argument("--previous")
     p.add_argument("--out", type=Path)
+    p.add_argument("--bilingual-page-break", action="append", default=[], metavar="ID",
+                   help="仅在中日对照版指定段号前另起一页，可重复指定")
     a = p.parse_args()
     if a.command == "score":
         score = finalize_score(a.root, a.version, a.previous)
         print({k: score[k] for k in ("A", "R", "T", "eligible", "blockers")})
     else:
-        export(a.root, a.version, a.command == "reviewed", a.out)
+        export(a.root, a.version, a.command == "reviewed", a.out,
+               bilingual_page_breaks=a.bilingual_page_break)

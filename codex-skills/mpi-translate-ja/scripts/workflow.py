@@ -9,6 +9,7 @@ from pathlib import Path
 
 import scoring
 from isolated import isolated
+from note_check import check_notes
 from official import encode, load, save, sha
 from semantics import SAFE, close_review, ready, segment
 from stages import (
@@ -17,6 +18,7 @@ from stages import (
     glossary,
     post,
     post_prompt,
+    recall_questions,
     selection,
     topic,
     validate_review,
@@ -167,12 +169,17 @@ def score_evidence(folder, score):
     if score["previous_version"]:
         prior = folder.parent / score["previous_version"]
         files.extend(prior / name for name in ("score.json", "target.json", "differences.json"))
+    # Keep the pre-note digest unchanged for editions without this record.
+    notes = folder / "translation-notes.json"
+    if notes.is_file():
+        files.append(notes)
     digests = [sha(p.read_bytes()) if p.is_file() else None for p in files]
     result = {k: v for k, v in score.items() if k != "evidence_sha256"}
     return sha(encode([result, digests]))
 
 
 def checked_score(root, version, rows, *, require_eligible=True):
+    check_notes(root, version, rows)
     folder = root / "versions" / version
     score = load(folder / "score.json")
     scope = scoring.make_scope(score_rows(root, rows))
@@ -210,20 +217,22 @@ def run_round(
     check_rubric(root)
     folder = root / "versions" / version
     rows = load(folder / "target.json")
-    checked_target(root, rows)
     old = load(root / "versions" / old_version / "target.json") if old_version else None
     if old is not None:
-        checked_target(root, old)
+        check_notes(root, old_version, old)
     if reader:
         checked_score(root, version, rows)
         questions = root / "work/recall.json"
-        if questions.exists() and not (folder / "recall.json").exists():
-            save(folder / "recall.json", load(questions))
+        archived = folder / "recall.json"
+        recall_questions(root, rows, archived if archived.exists() else questions)
+        if questions.exists() and not archived.exists():
+            save(archived, load(questions))
         jobs = {
             "general": lambda: post(root, "general", rows, folder / "sakana.json", retry=retry),
             "dharma": lambda: local_review(root, folder, "dharma", rows, model, effort),
         }
     else:
+        check_notes(root, version, rows)
         jobs = {
             "back": lambda: post(root, "back", rows, folder / "ds-back.json", old, retry),
             "gpt-back": lambda: local_review(root, folder, "back", rows, model, effort, old),
@@ -287,7 +296,7 @@ def main():
 def comparison_data(root, version, old_version=None):
     folder = root / "versions" / version
     rows = load(folder / "target.json")
-    checked_target(root, rows)
+    check_notes(root, version, rows)
     previous = None
     past = {}
     if old_version:

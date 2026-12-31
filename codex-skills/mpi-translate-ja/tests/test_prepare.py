@@ -235,6 +235,9 @@ class TestPrepare(unittest.TestCase):
     def test_work_payload_is_minimal_and_limits_require_authorization(self):
         prep.prepare(self.args)
         expected = prep.prepare_work(self.root)
+        self.assertEqual(prep.task_mode(self.root), "standard")
+        with self.assertRaisesRegex(ValueError, "登记模式"):
+            prep.prepare_work(self.root, mode="research")
         selected = self.root / "work/selection.json"
         self.assertEqual(
             json.loads(selected.read_bytes()),

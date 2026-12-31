@@ -4,10 +4,12 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import stages
+import scoring
 from official import encode, load, save, sha
 
 
@@ -40,6 +42,19 @@ class Recall(unittest.TestCase):
         save(self.root / "inputs/manifest.json", {"source": {"sha256": "abc"}})
         save(self.path, self.questions)
 
+    def test_new_task_core_questions_and_research_scope(self):
+        rows = [dict(id=f"P{i:03}", ja="本文です。") for i in range(1, 11)]
+        questions = [dict(id=r["id"], question="どう理解しましたか。") for r in rows]
+        for mode in ("standard", "focused", "research"):
+            save(self.root / "work/mode.json", dict(mode=mode))
+            for count in (2, 3, 4, 5, 6, 10):
+                save(self.path, questions[:count])
+                if mode == "research" or 3 <= count <= 5:
+                    self.assertEqual(len(stages.recall_questions(self.root, rows)), count)
+                else:
+                    with self.assertRaisesRegex(ValueError, "core questions"):
+                        stages.recall_questions(self.root, rows)
+
     def test_prompts(self):
         for role in ("general", "dharma"):
             prompt = stages.post_prompt(self.root, role, self.rows)
@@ -53,6 +68,23 @@ class Recall(unittest.TestCase):
             self.assertIn('"recall"', prompt)
             self.assertEqual(set(data), {"rows", "questions"})
         self.assertNotIn("questions", stages.post_prompt(self.root, "back", self.rows))
+
+    def test_note_review_is_separate_from_visible_blind_text(self):
+        label = "逐条核查（訳注）"
+        note = "（訳注）ここでは朝です。"
+        with patch.object(stages, "glossary", return_value=[]):
+            for annotated in (False, True):
+                if annotated:
+                    self.rows[0]["ja"] += "\n" + note
+                for prompt in (stages.post_prompt(self.root, "bilingual", self.rows),
+                               scoring.review_prompt(self.rows)):
+                    self.assertEqual(label in prompt, annotated)
+                    self.assertEqual(note in prompt, annotated)
+                for role in ("back", "general", "dharma"):
+                    prompt = stages.post_prompt(self.root, role, self.rows)
+                    self.assertNotIn(label, prompt)
+                    self.assertNotIn("隐藏原文", prompt)
+                    self.assertEqual(note in prompt, annotated)
 
     def test_invalid_questions(self):
         item = self.questions[0]

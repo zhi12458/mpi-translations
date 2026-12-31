@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from copy import deepcopy
 from pathlib import Path
 
 import scoring
@@ -98,6 +99,22 @@ def build_template(meta, refs, prior=None):
     return {**meta, "cases": cases}
 
 
+def validate_review(case, last):
+    """The review is for this comparison's final target, not the prior adjudication."""
+    key = case["key"]
+    review = case.get("review")
+    check(isinstance(review, dict), f"{key} 缺少本轮独立复核")
+    for field in ("source", "impact", "counterevidence", "reason"):
+        check(isinstance(review.get(field), str) and review[field].strip(),
+              f"{key} 缺少复核证据 {field}")
+    level = case["versions"][last][0]
+    check(review.get("decision") == level, f"{key} 裁决与末版等级不符")
+    if level == "U":
+        check(type(review.get("critical")) is bool, f"{key} 须说明待确认项是否关键")
+    else:
+        check("critical" not in review, f"{key} 仅待确认项填写 critical")
+
+
 def resolve_cases(ledger, meta, refs, data, scope, prior=None):
     """Require a judgment for every edition, also for a finding first noticed later."""
     check(ledger.get("targets") == meta["targets"], "台账译稿版本不符")
@@ -106,6 +123,11 @@ def resolve_cases(ledger, meta, refs, data, scope, prior=None):
     check(ledger.get("prior_history_sha256") == meta.get("prior_history_sha256"),
           "台账与上轮同口径复核记录不符")
     baseline = next(iter(data))
+    last = next(reversed(data))
+    reviewed = "adjudicator" in ledger
+    if reviewed:
+        check(isinstance(ledger["adjudicator"], str) and ledger["adjudicator"].strip(),
+              "缺少独立复核会话编号")
     pending = dict(prior or {})
     seen, keys = set(), set()
     cases = []
@@ -118,6 +140,10 @@ def resolve_cases(ledger, meta, refs, data, scope, prior=None):
         check(case["reason"].strip(), f"{key} 缺少原文依据与跨版判定理由")
         check(item in scoring.RUBRIC and unit in scope["applicable"][item], f"{key} 适用单元不符")
         check(set(case["versions"]) == data.keys(), f"{key} 须逐版核实")
+        if reviewed:
+            validate_review(case, last)
+        else:
+            check("review" not in case, f"{key} 缺少独立复核会话编号")
         check(isinstance(case["refs"], list), f"{key} refs 须为数组")
         if "prior_key" in case:
             old = pending.pop(case["prior_key"], None)
@@ -146,7 +172,8 @@ def resolve_cases(ledger, meta, refs, data, scope, prior=None):
         active = discovered = False
         for i, name in enumerate(data):
             level, quote = case["versions"][name]
-            check(level in ("L", "M", "S", "-"), f"{key} {name} 缺少明确判定")
+            check(level in ("L", "M", "S", "-") or (reviewed and level in ("P", "U")),
+                  f"{key} {name} 缺少明确判定或独立复核")
             omission = item == "A4" and level != "-" and quote == ""
             check(
                 omission
@@ -157,7 +184,12 @@ def resolve_cases(ledger, meta, refs, data, scope, prior=None):
                 excluded = name in reported or (not i and "prior_key" in case)
                 state = "已修复" if active else ("复核排除" if excluded else "无此问题")
             else:
-                if not i:
+                critical = level == "U" and name == last and case["review"]["critical"]
+                if level == "P":
+                    state = "表达偏好"
+                elif level == "U":
+                    state = "关键待确认" if critical else "待确认"
+                elif not i:
                     state = "基线" if name in reported else "基线追认"
                 elif not active:
                     state = "新增"
@@ -172,14 +204,14 @@ def resolve_cases(ledger, meta, refs, data, scope, prior=None):
                         "unit": unit,
                         "severity": level,
                         "ja_quote": quote,
-                        "level": 2,
-                        "required": level in ("M", "S"),
+                        "level": 3 if level in ("P", "U") else 2,
+                        "required": level in ("M", "S") or critical,
                         "reason": case["reason"],
                         "suggestion": "见跨版判定依据",
                     }
                 )
             status[name] = state
-            active = level != "-"
+            active = level in ("L", "M", "S")
             discovered = active and (discovered or name in reported or (not i and "prior_key" in case))
         cases.append({**case, "zh": zh, "status": status})
     check(not pending, "上轮计分根因未逐项核实 " + "、".join(pending))
@@ -187,7 +219,7 @@ def resolve_cases(ledger, meta, refs, data, scope, prior=None):
     return cases, findings
 
 
-def paired_score(name, edition, refs, findings, applicability):
+def paired_score(name, edition, refs, findings, applicability, *, reviewed=False):
     rows, report, _ = edition
     # Keep unscored preferences, pending questions and proofing notes separate.
     other = [
@@ -196,7 +228,11 @@ def paired_score(name, edition, refs, findings, applicability):
         if f"{name}:{i}" not in refs
     ]
     review = dict(report, resolved=[], issues=other + findings)
-    return summary(scoring.score(rows, review, applicability=applicability))
+    result = summary(scoring.score(rows, review, applicability=applicability))
+    if reviewed:
+        result["critical_pending"] = [f["root"] for f in review["issues"]
+                                      if f["severity"] == "U" and f["required"]]
+    return result
 
 
 def carry_prior(history, meta, data, refs, scope, applicability):
@@ -212,14 +248,19 @@ def carry_prior(history, meta, data, refs, scope, applicability):
     base_refs = {k: v for k, v in refs.items() if k.rsplit(":", 1)[0] == name}
     base = dict(scope_sha256=meta["scope_sha256"], targets={name: meta["targets"][name]},
                 reports={name: meta["reports"][name]})
+    reviewed = "adjudicator" in history
+    if reviewed:
+        check(name == next(reversed(history["targets"])), "独立复核记录须以末版接续")
+        base["adjudicator"] = history["adjudicator"]
     cases = [
         {**{k: c[k] for k in ("key", "item", "unit", "reason")},
+         **({"review": c.get("review")} if reviewed else {}),
          "refs": [k for k in c["refs"] if k in base_refs],
          "versions": {name: c["versions"][name]}}
         for c in history["cases"]
     ]
     _, findings = resolve_cases(dict(base, cases=cases), base, base_refs, {name: data[name]}, scope)
-    replay = paired_score(name, data[name], base_refs, findings[name], applicability)
+    replay = paired_score(name, data[name], base_refs, findings[name], applicability, reviewed=reviewed)
     check(history["paired"][name] == replay, "上轮基线问题与复算分不一致")
     return {c["key"]: c for c in cases if c["versions"][name][0] != "-"}
 
@@ -253,10 +294,21 @@ def compare(root, versions, ledger=None, *, template=False, applicability=None, 
         "references": refs,
     }
     if ledger is not None:
+        reviewed = "adjudicator" in ledger
+        check(reviewed or "adjudicator" not in (prior_history or {}),
+              "接续已独立复核的台账须填写本轮复核记录")
+        if reviewed:
+            result["adjudicator"] = ledger["adjudicator"]
+            if prior_history is not None:
+                check(ledger["adjudicator"] != prior_history.get("adjudicator"),
+                      "本轮独立复核须另开会话")
+                baseline = versions[0]
+                result["frozen_baseline"] = {baseline: deepcopy(prior_history["paired"][baseline])}
         cases, findings = resolve_cases(ledger, meta, refs, data, scope, prior)
         result.update(cases=cases, paired={})
         for name, edition in data.items():
-            result["paired"][name] = paired_score(name, edition, refs, findings[name], applicability)
+            result["paired"][name] = paired_score(name, edition, refs, findings[name], applicability,
+                                                  reviewed=reviewed)
     return result
 
 

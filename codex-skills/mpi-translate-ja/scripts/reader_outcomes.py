@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 from official import encode, load, sha
@@ -12,16 +13,29 @@ STATUSES = ("resolved", "partial", "misread", "contradicted", "untested")
 ACTIONS = ("retain", "revise", "note", "defer")
 
 
+def locate_issue(issue, reported, rows):
+    """Only override a reported paragraph when the full quote occurs in one paragraph."""
+    quote = re.sub(r"〔[^〕]+〕", "", issue.get("ja") or "")
+    exact = [r["id"] for r in rows if quote and quote in r["ja"]]
+    return exact[0] if len(exact) == 1 else reported
+
+
 def evidence(root, version):
     """Reuse the original prompt, edition, coverage and receipt checks. Never call a model."""
     recall = check_recall(root, version)
+    rows = load(root / "versions" / version / "target.json")
     issues = []
     for reader in READERS:
         doc = load(root / "versions" / version / f"{reader}.json")
         for issue in doc["result"]["issues"]:
             if issue.get("severity") not in ("preference", "minor", "major"):
                 raise ValueError(f"Unknown issue severity: {reader} {issue['id']}")
-            issues.append(dict(issue, reader=reader, paragraph=doc["mapping"][issue["id"]]))
+            reported = doc["mapping"][issue["id"]]
+            found = locate_issue(issue, reported, rows)
+            item = dict(issue, reader=reader, paragraph=found)
+            if reported != found:
+                item["reported_paragraph"] = reported
+            issues.append(item)
     return {**recall, "issues": issues}
 
 
@@ -99,6 +113,47 @@ def check_outcomes(root, version):
     return evaluate(data, load(root / "versions" / version / "reader-judgments.json"))
 
 
+def same_questions(before, after):
+    """Compare the baseline questions and report new probes without a baseline."""
+    def criteria(rows):
+        return [(r["id"], r["question"], {d["name"]: d["expected"] for d in r["dimensions"]})
+                for r in rows]
+
+    old = before["rows"]
+    baseline_ids = {r["id"] for r in old}
+    repeated = [r for r in after["rows"] if r["id"] in baseline_ids]
+    additional = [r for r in after["rows"] if r["id"] not in baseline_ids]
+    if criteria(old) != criteria(repeated):
+        raise ValueError("Questions, source positions or comprehension criteria changed")
+
+    def understood(row):
+        return all(d[r]["status"] == "resolved" for d in row["dimensions"] for r in READERS)
+
+    def summary(doc, comparable):
+        return dict(target_sha256=doc["target_sha256"], evidence_sha256=doc["evidence_sha256"],
+                    passed=doc["passed"], questions_passed=sum(r["passed"] for r in comparable),
+                    answers_resolved=sum(understood(r) for r in comparable),
+                    major_reports=len(doc["major"]),
+                    major_paragraphs=sorted({i["paragraph"] for i in doc["major"]}))
+
+    def detail(row):
+        return dict(passed=row["passed"], answers_resolved=understood(row),
+                    major_readers=[i["reader"] for i in row["issues"] if i["severity"] == "major"],
+                    dimensions={d["name"]: {r: d[r]["status"] for r in READERS}
+                                for d in row["dimensions"]})
+
+    report = dict(before=summary(before, old), after=summary(after, repeated),
+                  rows=[dict(id=a["id"], question=a["question"], before=detail(a), after=detail(b))
+                        for a, b in zip(old, repeated, strict=True)])
+    if additional:
+        report["additional"] = dict(
+            questions_passed=sum(r["passed"] for r in additional),
+            answers_resolved=sum(understood(r) for r in additional),
+            rows=[dict(id=r["id"], question=r["question"], after=detail(r)) for r in additional],
+        )
+    return report
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -106,10 +161,13 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--template", action="store_true")
     mode.add_argument("--require-pass", action="store_true")
+    mode.add_argument("--compare-with", metavar="PRIOR", help="复核同题、同判据的两版阅读结果，另列新增题")
     args = parser.parse_args()
     try:
         result = (template(evidence(args.root, args.version)) if args.template
                   else check_outcomes(args.root, args.version))
+        if args.compare_with:
+            result = same_questions(check_outcomes(args.root, args.compare_with), result)
     except (KeyError, OSError, ValueError, TypeError, AttributeError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, ensure_ascii=False, indent=2))

@@ -17,8 +17,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import differences
 import finish
 import isolated
+import note_check
 import official
 import prepare
+import reader_outcomes
 import semantic_report
 import semantics
 import stages
@@ -45,6 +47,15 @@ OPTIONS = ("synthetic", "high", "开示", "普通日本读者")
 
 
 class TestLocalFlow(unittest.TestCase):
+    def test_terminology_comment_requires_a_real_paragraph(self):
+        ids = ["P001"]
+        report = dict(coverage=ids, summary="术语读音待核", issues=[dict(id="terms", reason="读音")])
+        with self.assertRaisesRegex(ValueError, "Unbound issue"):
+            stages.validate_review(report, "bilingual", ids)
+        report["issues"][0]["id"] = ids[0]
+        stages.validate_review(report, "bilingual", ids)
+        self.assertIn("仅涉及词表本身的疑问写入 summary", stages.INSTRUCTIONS["bilingual"])
+
     short = major = pending = reader_issue = False
     expected_ja = JA
 
@@ -96,7 +107,8 @@ class TestLocalFlow(unittest.TestCase):
     def response(self, request, timeout):
         body = json.loads(request.data)
         prompt = body["messages"][0]["content"]
-        (role,) = [key for key, instruction in stages.INSTRUCTIONS.items() if instruction in prompt]
+        (role,) = [key for key, instruction in stages.INSTRUCTIONS.items()
+                   if instruction.replace("仏教講話", "文章") in prompt]
         result = self.reply(role, prompt)
         choice = dict(delta=dict(content=encode(result).decode()), finish_reason="stop")
         event = dict(id="mock-" + role, model=body["model"], choices=[choice])
@@ -174,8 +186,10 @@ class TestLocalFlow(unittest.TestCase):
             self.assertEqual([row["zh"] for row in data["rows"]], ZH)
             return dict(rows=[dict(id=k, ja=t) for k, t in zip(IDS, JA)], ruby_terms=[], notes=[])
         if role in ("back", "gpt-back", "general", "gpt-dharma"):
+            questions = data.pop("questions", None)
             self.assertEqual(data, dict(rows=[dict(id=k, ja=t) for k, t in zip(ANON, self.expected_ja)]))
             if "back" in role:
+                self.assertIsNone(questions)
                 return dict(
                     rows=[
                         dict(
@@ -200,7 +214,9 @@ class TestLocalFlow(unittest.TestCase):
                 if role == "general" and self.reader_issue
                 else []
             )
-            return dict(coverage=ANON, summary="读出静坐与散步的次序", issues=issues)
+            self.assertEqual([q["id"] for q in questions], ANON)
+            recall = [dict(id=k, answer=t) for k, t in zip(ANON, JA)]
+            return dict(coverage=ANON, summary="读出静坐与散步的次序", issues=issues, recall=recall)
         if role == "bilingual":
             issues = (
                 [
@@ -274,7 +290,19 @@ class TestLocalFlow(unittest.TestCase):
     def read_edition(self, version, score):
         v = self.root / "versions" / version
         self.assertTrue(score["eligible"], score["blockers"])
+        save(self.root / "work/recall.json", [
+            dict(id="P001", question="どのような順序で行いますか。"),
+            dict(id="P002", question="時間についてどう述べていますか。"),
+        ])
         workflow.run_round(self.root, version, *OPTIONS, reader=True)
+        judgments = reader_outcomes.template(reader_outcomes.evidence(self.root, version))
+        for row, reason in zip(judgments["rows"], ("先坐再走", "不必着急")):
+            row["action"] = "retain"
+            dim = row["dimensions"][0]
+            dim.update(name="理解", expected=reason)
+            for reader in reader_outcomes.READERS:
+                dim[reader].update(status="resolved", reason=reason)
+        save(v / "reader-judgments.json", judgments)
         save(
             v / "reader-decisions.json",
             {"target_sha256": score["target_sha256"], "sakana": [], "gpt-dharma": []},
@@ -288,6 +316,23 @@ class TestLocalFlow(unittest.TestCase):
             self.assertEqual(evidence["sha256"], sha((self.root / "交付" / name).read_bytes()))
         for provider, count in (("deepseek", deepseek), ("sakana", 1)):
             self.assertEqual(len(list((self.root / "calls").glob(provider + "-*/receipt.json"))), count)
+
+    def test_missing_question_set_stops_before_reader_calls(self):
+        self.review()
+        with self.assertRaisesRegex(ValueError, "recall.json"):
+            workflow.run_round(self.root, "v1", *OPTIONS, reader=True)
+        self.assertFalse(list((self.root / "calls").glob("sakana-*")))
+        self.assertFalse((self.root / "versions/v1/gpt-dharma").exists())
+
+    def test_unresolved_comprehension_blocks_reviewed_without_research_goals(self):
+        self.read_edition("v1", self.review())
+        path = self.root / "versions/v1/reader-judgments.json"
+        judgments = load(path)
+        judgments["rows"][0]["dimensions"][0]["sakana"]["status"] = "partial"
+        save(path, judgments)
+        with self.assertRaisesRegex(ValueError, "comprehension"):
+            finish.export(self.root, "v1", reviewed=True)
+        self.assertEqual(finish.export(self.root, "v1")["status"], "work")
 
     def test_two_paragraphs_partial_reference(self):
         self.read_edition("v1", self.review())
@@ -308,6 +353,45 @@ class TestLocalFlow(unittest.TestCase):
         self.assertNotEqual(initial["target_sha256"], revised["target_sha256"])
         self.assertEqual(revised["previous_sha256"], initial["target_sha256"])
         self.read_edition("v2", revised)
+        self.check_delivery("v2", 8)
+
+    def test_note_required_before_review_and_bound_to_score_and_export(self):
+        root, v = self.root, self.root / "versions/v2"
+        self.review()
+        rows = load(root / "versions/v1/target.json")
+        rows[1]["ja"] += "\n（訳注）ここでは、座った後に散歩します。"
+        self.expected_ja = [r["ja"] for r in rows]
+        save(v / "target.json", rows)
+        before = set((root / "calls").iterdir())
+        for reader in (False, True):
+            with self.assertRaisesRegex(ValueError, "translation-notes"):
+                workflow.run_round(root, "v2", *OPTIONS, old_version="v1", reader=reader)
+        with self.assertRaisesRegex(ValueError, "translation-notes"):
+            finish.finalize_score(root, "v2", previous="v1")
+        self.assertEqual(before, set((root / "calls").iterdir()))
+        self.assertEqual(list(v.iterdir()), [v / "target.json"])
+
+        notes = v / "translation-notes.json"
+        record, _ = note_check.template(root, "v2")
+        record["notes"][0].update(
+            sources=[dict(id="P001", quote=ZH[0])],
+            reason="上文给出动作先后。",
+            limit="仅指本例，不推广为通则。",
+        )
+        save(notes, record)
+        workflow.run_round(root, "v2", *OPTIONS, old_version="v1")
+        workflow.compare(root, "v2", *OPTIONS[:2], old_version="v1")
+        revised = finish.finalize_score(root, "v2", previous="v1")
+        self.read_edition("v2", revised)
+        original = notes.read_bytes()
+        record["notes"][0]["limit"] = "另一种边界。"
+        save(notes, record)
+        with self.assertRaisesRegex(ValueError, "Scoring evidence"):
+            finish.export(root, "v2", reviewed=True)
+        notes.unlink()
+        with self.assertRaisesRegex(ValueError, "translation-notes"):
+            workflow.checked_score(root, "v2", rows, require_eligible=False)
+        notes.write_bytes(original)
         self.check_delivery("v2", 8)
 
     def assert_blocked(self):

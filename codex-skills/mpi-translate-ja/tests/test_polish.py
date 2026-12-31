@@ -118,3 +118,39 @@ class TestPolish(unittest.TestCase):
                 save(dest / "target.json", self.rows)
                 with self.assertRaises(ValueError):
                     polish.main()
+
+                glossary = root / "inputs/glossary.json"
+                save(glossary, [{"ja": "随喜の心", "reading": "ずいきのこころ"}])
+                save(root / "inputs/manifest.json", {
+                    "source": {"sha256": "test"}, "artifacts": {"glossary.json": sha(glossary.read_bytes())}
+                })
+                override = {"C001": dict(value="随喜の心", reason="术语核对",
+                                         add_ruby=[dict(base="随喜の心", reading="ずいきのこころ")])}
+                save(dest / "overrides.json", override)
+                approvals = polish.template(self.rows, self.cases, self.selection, override)
+                approvals[0].update({"pass": True, "evidence": "读音核对"})
+                save(dest / "protection.json", approvals)
+                target, log = choices.apply(self.rows, self.selection["decisions"], override, root=root)
+                save(dest / "target.json", target)
+                save(dest / "revision-record.json", log)
+                polish.main()
+                glossary.write_text("[]")
+                with self.assertRaisesRegex(ValueError, "glossary"):
+                    polish.main()
+
+    def test_approval_binds_added_ruby_as_well_as_text(self):
+        mark = {"base": "随喜の心", "reading": "ずいきのこころ"}
+        override = {"C001": dict(value="随喜の心", reason="术语核对", add_ruby=[mark])}
+        expected = polish.template(self.rows, self.cases, self.selection, override)
+        self.assertEqual(expected[0]["add_ruby"], [mark])
+        approved = dict(expected[0], evidence="审定读音", **{"pass": True})
+        polish.verify(expected, [approved])
+        changed = dict(approved, add_ruby=[dict(mark, reading="違い")])
+        with self.assertRaises(ValueError):
+            polish.verify(expected, [changed])
+        del override["C001"]["add_ruby"]
+        with self.assertRaises(ValueError):
+            polish.verify(polish.template(self.rows, self.cases, self.selection, override), [approved])
+        del approved["add_ruby"]
+        with self.assertRaises(ValueError):
+            polish.verify(expected, [approved])

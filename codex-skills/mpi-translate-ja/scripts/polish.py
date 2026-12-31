@@ -76,12 +76,14 @@ def template(rows, cases, selection, overrides):
         value = overrides[key]["value"] if key in overrides else d["suggestion"]
         if not nonempty(value):
             raise ValueError("Missing candidate: " + key)
+        marks = choices.added_ruby(overrides.get(key, {}), d["anchor"])
         result.append(
             {
                 "key": key,
                 "id": d["id"],
                 "protect": d["protect"],
                 "value": value,
+                **({"add_ruby": marks} if marks else {}),
                 "pass": None,
                 "evidence": "",
             }
@@ -96,6 +98,7 @@ def verify(expected, records):
             record.get("pass") is not True
             or not nonempty(record.get("evidence"))
             or any(record.get(k) != item[k] for k in ("key", "id", "protect", "value"))
+            or record.get("add_ruby", []) != item.get("add_ruby", [])
         ):
             raise ValueError("Unconfirmed meaning or changed choice: " + item["key"])
 
@@ -165,7 +168,7 @@ def main():
                 raise ValueError("Editorial session differs from its report")
         else:
             print("Imported editorial response: structure checked, session unverified")
-        target, log = choices.apply(rows, selection["decisions"], overrides)
+        target, log = choices.apply(rows, selection["decisions"], overrides, root=a.root)
         if load(dest / "target.json") != target or load(dest / "revision-record.json") != log:
             raise ValueError("Actual revision differs from the approved choices")
     print(f"Confirmed records for {len(expected)} choices")

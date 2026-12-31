@@ -74,7 +74,41 @@ def annotations(rows, approved, label, errors, notes):
     return marks
 
 
-def chapter(root, version, label, variants, all_marks, errors, notes):
+def lost_terms(terms, old, rows, label):
+    """Flag a drop in non-overlapping approved forms within a source paragraph."""
+    if [(r["id"], r["zh"]) for r in old] != [(r["id"], r["zh"]) for r in rows]:
+        raise ValueError(f"{label} 前后版本的中文、段号或顺序不一致")
+
+    def body(row):
+        return "\n".join(line for line in row["ja"].splitlines() if not line.startswith("（訳注）"))
+
+    aligned = {r["id"]: (r["zh"], body(prior), body(r), r["ja"]) for prior, r in zip(old, rows)}
+    for term in terms:
+        names = {name for name, _ in candidates(term)}
+        zh = term["zh"].strip()
+        if not names or not zh:
+            continue
+        # A longer alternative wins at the same start. findall consumes its whole span.
+        forms = re.compile("|".join(map(re.escape, sorted(names, key=len, reverse=True))))
+        for pid in term["ids"]:
+            source, before, after, visible = aligned[pid]
+            if zh not in source:
+                continue
+            was, now = forms.findall(before), forms.findall(after)
+            if len(now) >= len(was):
+                continue
+            detail = f"前版正文“{joined(dict.fromkeys(was))}”"
+            if not now:
+                detail += "，本版只在译注中出现" if forms.search(visible) else "，本版未见"
+            elif set(was) != set(now):
+                detail += f"，本版正文“{joined(dict.fromkeys(now))}”"
+            yield (
+                f"{label} {pid}　术语表第{term['row']}行“{zh}”　"
+                f"{detail}。正文合计 {len(was)} → {len(now)} 处。"
+            )
+
+
+def chapter(root, version, label, variants, all_marks, errors, notes, previous=None, losses=None):
     def read(path):
         data = path.read_bytes()
         return json.loads(data), hashlib.sha256(data).hexdigest()
@@ -119,6 +153,27 @@ def chapter(root, version, label, variants, all_marks, errors, notes):
             + " | ".join(map(cell, (number, zh, " / ".join(names), "；".join(found) or "—", missed)))
             + " |"
         )
+    # A selected Japanese form can be approved even if the Chinese did not
+    # contain the glossary headword verbatim. Keep these out of source hits.
+    unmatched = {m["base"] for r in rows for m in r.get("ruby", [])} - approved.keys()
+    manifest = root / "inputs/manifest.json"
+    glossary = root / "inputs/glossary.json"
+    if unmatched and manifest.is_file():
+        expected = json.loads(manifest.read_bytes()).get("artifacts", {}).get("glossary.json")
+        if expected:
+            full, digest = read(glossary)
+            if digest != expected:
+                raise ValueError(f"{label} glossary.json 与冻结摘要不符")
+            lines.extend(["", "### 按日文整词补查的注音", "",
+                          "仅核对实际注音的词形和读音，中文义项须结合原句判断。", ""])
+            for item in full:
+                for name, reading in candidates(item):
+                    if name in unmatched:
+                        approved[name].append((item["row"], reading))
+                        lines.append("- " + cell(
+                            f"术语表第{item['row']}行“{item['zh']}”　{name}（{reading or '读音待核'}）"
+                        ))
+            lines.extend(["", f"冻结术语全表 SHA-256　{digest}"])
     marks = annotations(rows, approved, label, errors, notes)
     lines.extend(
         [
@@ -151,16 +206,21 @@ def chapter(root, version, label, variants, all_marks, errors, notes):
         )
         lines.append("| " + " | ".join(map(cell, fields)) + " |")
     lines.extend(["", f"译稿文件 SHA-256　{target_hash}", "", f"命中术语文件 SHA-256　{sheet_hash}", ""])
+    if previous:
+        prior, prior_hash = read(root / "versions" / previous / "target.json")
+        changes = lost_terms(terms, prior, rows, f"{label} {previous} → {version}")
+        (losses if losses is not None else notes).extend(changes)
+        lines.extend([f"前版 {cell(previous)} 文件 SHA-256　{prior_hash}", ""])
     return lines
 
 
-def report(chapters):
+def report(chapters, previous=None):
     variants = defaultdict(lambda: defaultdict(set))
     all_marks = defaultdict(list)
-    errors, notes, detail = [], [], []
+    errors, notes, detail, losses = [], [], [], []
     for i, (root, version) in enumerate(chapters, 1):
         label = f"第{i}章" if len(chapters) > 1 else "本篇"
-        detail.extend(chapter(root, version, label, variants, all_marks, errors, notes))
+        detail.extend(chapter(root, version, label, variants, all_marks, errors, notes, previous, losses))
     for zh, observed in variants.items():
         if len({frozenset(forms) for forms in observed.values()}) > 1:
             forms = "，".join(f"{label} {joined(sorted(words))}" for label, words in observed.items())
@@ -178,6 +238,15 @@ def report(chapters):
         "跨章变体只比较各章实际出现的表内候选。",
         "",
     ]
+    if previous:
+        lines.extend([
+            f"## 优先复核 · 正文中出现次数减少的审定译名（{len(losses)} 项）",
+            "",
+            "同段正文按表行合计，重叠位置只算一次，译注不计入。请核实原义和用词，提示不直接扣分。",
+            "",
+        ])
+        lines.extend("- " + cell(msg) for msg in losses)
+        lines.append("")
     for title, messages in (("注音冲突", errors), ("请人工核对", notes)):
         lines.extend([f"## {title}（{len(messages)} 项）", ""])
         lines.extend("- " + cell(msg) for msg in messages)
@@ -188,15 +257,19 @@ def report(chapters):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pairs", nargs="+", metavar="ROOT_OR_VERSION")
+    parser.add_argument("--previous", help="对照各章同名的前版正文，提示出现次数减少的审定译名")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if len(args.pairs) % 2:
         parser.error("请按 ROOT vN 成对列出各章")
     chapters = [(Path(a), b) for a, b in zip(args.pairs[::2], args.pairs[1::2])]
-    if any(Path(v).name != v or v in (".", "..") for _, v in chapters):
+    versions = [v for _, v in chapters]
+    if args.previous is not None:
+        versions.append(args.previous)
+    if any(Path(v).name != v or v in ("", ".", "..") for v in versions):
         parser.error("版本号必须是版本目录名")
     try:
-        body, errors = report(chapters)
+        body, errors = report(chapters, previous=args.previous)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         with args.out.open("x", encoding="utf-8") as out:
             out.write(body)

@@ -199,6 +199,23 @@ def new_document(bilingual, status, title):
 
 
 def japanese(p, row):
+    text = row["ja"]
+    # Match on the whole paragraph: a ruby may split a note into several runs.
+    notes = [m.span() for m in re.finditer(r"^（訳注）.*", text, re.MULTILINE)]
+
+    def plain(start, end):
+        for left, right in notes:
+            if right <= start or left >= end:
+                continue
+            if start < left:
+                p.add_run(text[start:left])
+            stop = min(right, end)
+            run = p.add_run(text[max(start, left):stop])
+            run.font.color.rgb = RGBColor.from_string(MUTED)
+            start = stop
+        if start < end or not notes:
+            p.add_run(text[start:end])
+
     cursor = 0
     if row.get("ruby"):
         # A fixed line box can put ruby against the preceding line in LibreOffice.
@@ -206,7 +223,9 @@ def japanese(p, row):
         p.paragraph_format.line_spacing = p.style.paragraph_format.line_spacing
         p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.AT_LEAST
     for pos, base, rt in readings(row):
-        p.add_run(row["ja"][cursor:pos])
+        plain(cursor, pos)
+        note = any(left <= pos < right for left, right in notes)
+        color = MUTED if note else str(p.style.font.color.rgb)
         size = p.style.font.size.pt
         ruby = element("ruby")
         props = element("rubyPr")
@@ -220,15 +239,15 @@ def japanese(p, row):
             ]
         )
         ruby.append(props)
-        for tag, text, pts in (("rt", rt, round(size) / 2), ("rubyBase", base, size)):
+        for tag, value, pts in (("rt", rt, round(size) / 2), ("rubyBase", base, size)):
             node = element(tag)
-            run = p.add_run(text)
-            font(run, p.style.font.name, pts, str(p.style.font.color.rgb), bold=p.style.font.bold)
+            run = p.add_run(value)
+            font(run, p.style.font.name, pts, color, bold=p.style.font.bold)
             node.append(run._r)
             ruby.append(node)
         p.add_run()._r.append(ruby)
         cursor = pos + len(base)
-    p.add_run(row["ja"][cursor:])
+    plain(cursor, len(text))
 
 
 def add_number(doc, p, groups, key):
@@ -257,7 +276,11 @@ def paragraph(p, r, lang, serial, bilingual):
     fmt = p.paragraph_format
     if source:
         p.add_run(r["id"] + "  ", "Source ID")
-        fmt.keep_with_next = True
+        # For long originals LibreOffice can move the entire Chinese paragraph
+        # onto another page and leave its heading alone. At 10.5 pt this
+        # template fits roughly 38 CJK characters per line, 38 lines per page.
+        lines = sum(max(1, (len(s) + 37) // 38) for s in r["zh"].split("\n"))
+        fmt.keep_with_next = is_heading or lines < 19
         if is_heading:
             fmt.space_before = Pt(14)
             fmt.space_after = Pt(0)
@@ -283,7 +306,7 @@ def paragraph(p, r, lang, serial, bilingual):
     p._p.append(element("bookmarkEnd", id=serial))
 
 
-def make_document(rows, bilingual, status):
+def make_document(rows, bilingual, status, *, bilingual_page_breaks=()):
     title = next((r["ja"] for r in rows if r.get("role") == "title"), "")
     doc = new_document(bilingual, status, title)
     numbers, seen_tables = {}, set()
@@ -313,6 +336,8 @@ def make_document(rows, bilingual, status):
                     p = cell.add_paragraph() if i else cell.paragraphs[0]
                 serial += 1
                 paragraph(p, r, lang, serial, bilingual)
+                if lang == "zh" and r["id"] in bilingual_page_breaks:
+                    p.paragraph_format.page_break_before = True
                 # In the comparison edition the number belongs to the pair.
                 # Alternating two counters causes some readers to count every line.
                 if r.get("autonum"):
@@ -373,8 +398,12 @@ def verify(path, rows, bilingual):
     }
 
 
-def export(rows, dest, status="work"):
+def export(rows, dest, status="work", *, bilingual_page_breaks=()):
     validate(rows)
+    page_breaks = set(bilingual_page_breaks)
+    invalid = page_breaks - {r["id"] for r in rows if not r.get("table")}
+    if invalid:
+        raise ValueError(f"Unknown paragraph or table cell for page break: {sorted(invalid)}")
     dest = Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
     report = {
@@ -383,11 +412,13 @@ def export(rows, dest, status="work"):
         "ja_text_sha256": digest(json.dumps([r["ja"] for r in rows], ensure_ascii=False).encode()),
         "documents": {},
     }
+    if page_breaks:
+        report["bilingual_page_breaks"] = [r["id"] for r in rows if r["id"] in page_breaks]
     # Publish only after both documents have been read back against the same text.
     with TemporaryDirectory(dir=dest) as d:
         for bilingual, name in NAMES.items():
             path = Path(d) / name
-            make_document(rows, bilingual, status).save(path)
+            make_document(rows, bilingual, status, bilingual_page_breaks=page_breaks).save(path)
             report["documents"][name] = verify(path, rows, bilingual)
         check = Path(d) / "word-check.json"
         check.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -400,7 +431,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("input", type=Path)
     cli.add_argument("dest", type=Path)
+    cli.add_argument("--bilingual-page-break", action="append", default=[], metavar="SOURCE_ID")
     args = cli.parse_args()
     data = json.loads(args.input.read_text(encoding="utf-8"))
     # Only finish.py has the evidence needed to mark a reviewed edition.
-    print(json.dumps(export(data, args.dest, "work")["documents"], ensure_ascii=False))
+    report = export(data, args.dest, "work", bilingual_page_breaks=args.bilingual_page_break)
+    print(json.dumps(report["documents"], ensure_ascii=False))

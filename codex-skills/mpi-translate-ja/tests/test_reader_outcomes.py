@@ -49,6 +49,17 @@ class Outcomes(unittest.TestCase):
                 self.assertTrue(report["rows"][1]["passed"])
                 self.assertEqual(report["rows"][0]["action"], "retain")
 
+    def test_major_quote_located_at_another_question(self):
+        issue = {"reader": "sakana", "severity": "major", "ja": "川〔かわ〕を渡る。"}
+        rows = [dict(id="P044", ja="朝です。"), dict(id="P072", ja="川を渡る。")]
+        issue["paragraph"] = outcomes.locate_issue(issue, "P044", rows)
+        self.data["issues"].append(issue)
+        report = outcomes.evaluate(self.data, self.judgments())
+        self.assertFalse(report["rows"][0]["passed"])
+        self.assertTrue(report["rows"][1]["passed"])
+        rows[0]["ja"] = rows[1]["ja"]
+        self.assertEqual(outcomes.locate_issue(issue, "P044", rows), "P044")
+
     def test_major_blocks_same_question_and_whole_text(self):
         issue = {"reader": "sakana", "severity": "major", "paragraph": "P072"}
         self.data["issues"].append(issue)
@@ -63,6 +74,70 @@ class Outcomes(unittest.TestCase):
         report = outcomes.evaluate(self.data, self.judgments())
         self.assertFalse(report["passed"])
         self.assertTrue(all(r["passed"] for r in report["rows"]))
+
+    def test_understood_answer_does_not_clear_major_on_same_paragraph(self):
+        old = outcomes.evaluate(self.data, self.judgments())
+        self.data["issues"].append(dict(reader="sakana", severity="major", paragraph="P072"))
+        new = outcomes.evaluate(self.data, self.judgments())
+        result = outcomes.same_questions(old, new)
+        self.assertEqual(result["after"]["answers_resolved"], 2)
+        self.assertEqual(result["after"]["questions_passed"], 1)
+        self.assertTrue(result["rows"][0]["after"]["answers_resolved"])
+        self.assertFalse(result["rows"][0]["after"]["passed"])
+        self.assertFalse(result["after"]["passed"])
+
+    def test_same_questions_counts_distinct_paragraphs_and_feedback(self):
+        old = outcomes.evaluate(self.data, self.judgments())
+        new = copy.deepcopy(old)
+        new["major"] = [{"paragraph": "P999"}, {"paragraph": "P999"}]
+        new["passed"] = False
+        result = outcomes.same_questions(old, new)
+        self.assertEqual(result["after"]["major_reports"], 2)
+        self.assertEqual(result["after"]["major_paragraphs"], ["P999"])
+        self.assertEqual(result["after"]["questions_passed"], 2)
+        self.assertFalse(result["after"]["passed"])
+        for key in ("question", "expected"):
+            bad = copy.deepcopy(old)
+            r = bad["rows"][0]
+            (r if key == "question" else r["dimensions"][0])[key] = "different"
+            with self.assertRaisesRegex(ValueError, "criteria"):
+                outcomes.same_questions(bad, new)
+
+    def test_new_questions_have_no_retrospective_results(self):
+        old = outcomes.evaluate(self.data, self.judgments())
+        old["major"] = [dict(paragraph="P052", reader="sakana")]
+        old["passed"] = False
+        new = copy.deepcopy(old)
+        new["major"] = []
+        for key in ("P052", "P069", "P074"):
+            row = dict(copy.deepcopy(old["rows"][0]), id=key, question=f"追加の問い{key[1:]}。")
+            new["rows"].insert(-1, row)
+        row["dimensions"][0]["sakana"]["status"] = "partial"
+        row["passed"] = False
+        result = outcomes.same_questions(old, new)
+        self.assertEqual([r["id"] for r in result["rows"]], ["P072", "P044"])
+        self.assertEqual(result["before"]["major_paragraphs"], ["P052"])
+        self.assertEqual(result["after"]["major_paragraphs"], [])
+        self.assertEqual(result["after"]["questions_passed"], 2)
+        self.assertFalse(result["after"]["passed"])
+        extra = result["additional"]
+        self.assertEqual(extra["questions_passed"], 2)
+        self.assertEqual(extra["answers_resolved"], 2)
+        self.assertEqual([r["id"] for r in extra["rows"]], ["P052", "P069", "P074"])
+        self.assertTrue(all("before" not in r for r in extra["rows"]))
+        self.assertEqual(extra["rows"][-1]["after"]["dimensions"]["动作"]["sakana"], "partial")
+
+    def test_new_questions_cannot_mask_changes_to_old_tasks(self):
+        old = outcomes.evaluate(self.data, self.judgments())
+        for change in (lambda rows: rows.pop(),
+                       lambda rows: rows.reverse(),
+                       lambda rows: rows[0].update(question="同じですか。"),
+                       lambda rows: rows[0]["dimensions"][0].update(expected="新标准")):
+            new = copy.deepcopy(old)
+            new["rows"].insert(1, dict(new["rows"][0], id="P052", question="追加の質問です。"))
+            change(new["rows"])
+            with self.assertRaisesRegex(ValueError, "criteria"):
+                outcomes.same_questions(old, new)
 
     def test_no_omitted_question_or_missing_dimension(self):
         for change in (lambda rows: rows.pop(),

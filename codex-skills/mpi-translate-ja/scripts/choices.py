@@ -7,6 +7,7 @@ from pathlib import Path
 from isolated import isolated
 from official import encode, load, save, sha
 from stages import checked_target, glossary, visible
+from term_check import candidates
 
 
 def prepare(rows, cases, terms, seed):
@@ -99,32 +100,78 @@ def validated(cases, mapping, result):
     return decisions
 
 
-def apply(rows, decisions, overrides):
+def approved_readings(root):
+    """Use the local frozen glossary, including terms not matched literally in Chinese."""
+    if root is None:
+        raise ValueError("New ruby needs the frozen glossary")
+    path = root / "inputs/glossary.json"
+    if sha(path.read_bytes()) != load(root / "inputs/manifest.json")["artifacts"]["glossary.json"]:
+        raise ValueError("Frozen glossary changed")
+    return {pair for term in load(path) for pair in candidates(term) if pair[1]}
+
+
+def added_ruby(item, prior):
+    if "add_ruby" not in item:
+        return []
+    marks = item["add_ruby"]
+    if not isinstance(marks, list) or not marks:
+        raise ValueError("Expected nonempty add_ruby list")
+    for mark in marks:
+        if (not isinstance(mark, dict) or set(mark) != {"base", "reading"}
+                or not all(isinstance(s, str) and s.strip() for s in mark.values())
+                or mark["base"] not in item["value"] or mark["base"] in prior):
+            raise ValueError("New ruby must identify a newly selected term")
+    return [dict(mark) for mark in marks]
+
+
+def apply(rows, decisions, overrides, *, root=None):
     """Keep coordinates in the original text, even when one replacement contains another."""
     by_id = {r["id"]: r for r in rows}
     if not set(overrides) <= {d["key"] for d in decisions}:
         raise ValueError("Unknown decision")
     edits, log = {}, []
+    annotated = {mark["base"] for r in rows for mark in r.get("ruby", [])}
+    approved = None
     for d in decisions:
         p, prior = d["id"], d["anchor"]
         value = d["suggestion"]
         code = "、".join(f"{n}={label}" for n, label in d["codes"].items())
         reason = f"匿名选项（{code}），采用 {d['pick']}。" + d["accuracy"] + " " + d["reading"]
+        marks = []
         if d["key"] in overrides:
             item = overrides[d["key"]]
             value, reason = item["value"], item["reason"]
             if not reason.strip() or not value.strip():
                 raise ValueError("Unexplained override")
+            marks = added_ruby(item, prior)
+            for mark in marks:
+                if approved is None:
+                    approved = approved_readings(root)
+                base = mark["base"]
+                if base in annotated or (base, mark["reading"]) not in approved:
+                    raise ValueError("Duplicate or unapproved ruby: " + base)
+                annotated.add(base)
         if value != prior:
             start = by_id[p]["ja"].index(prior)
-            edits.setdefault(p, []).append((start, start + len(prior), value))
+            edits.setdefault(p, []).append((start, start + len(prior), value, marks))
             log.append({"id": p, "prior": prior, "change": value, "reason": reason})
+            if marks:
+                log[-1]["add_ruby"] = marks
     target = []
     for r in rows:
-        ja = r["ja"]
-        for start, end, value in sorted(edits.get(r["id"], []), reverse=True):
-            ja = ja[:start] + value + ja[end:]
-        revised = dict(r, ja=ja)
+        ja, cursor, additions = "", 0, []
+        for start, end, value, marks in sorted(edits.get(r["id"], [])):
+            ja += r["ja"][cursor:start]
+            for mark in marks:
+                base = mark["base"]
+                if any(base in earlier["ja"] for earlier in target) or (ja + value).find(base) < len(ja):
+                    raise ValueError("New ruby must mark the first occurrence: " + base)
+                additions.append(mark)
+            ja += value
+            cursor = end
+        revised = dict(r, ja=ja + r["ja"][cursor:])
+        if additions:
+            revised["ruby"] = [*r.get("ruby", []), *additions]
         visible(revised)
         target.append(revised)
     return target, log
@@ -167,12 +214,15 @@ def main():
         return
     if load(dest / "selection.json") != evidence:
         raise ValueError("Stale comparison")
-    if any((dest / f).exists() for f in ("polish.json", "protection.json", "review-goals.json")):
+    overrides = load(dest / "overrides.json")
+    if any("add_ruby" in item for item in overrides.values()) or any(
+        (dest / f).exists() for f in ("polish.json", "protection.json", "review-goals.json")
+    ):
         import polish
 
-        expected = polish.template(rows, cases, evidence, load(dest / "overrides.json"))
+        expected = polish.template(rows, cases, evidence, overrides)
         polish.verify(expected, load(dest / "protection.json"))
-    target, log = apply(rows, evidence["decisions"], load(dest / "overrides.json"))
+    target, log = apply(rows, evidence["decisions"], overrides, root=a.root)
     checked_target(a.root, target)
     for name, doc in (("target.json", target), ("revision-record.json", log)):
         if (dest / name).exists() and load(dest / name) != doc:

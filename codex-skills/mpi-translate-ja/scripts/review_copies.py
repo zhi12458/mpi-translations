@@ -13,8 +13,8 @@ from stages import visible
 
 
 def history(root, versions):
-    if len(versions) < 2:
-        raise ValueError("修订记录至少需要两个版本")
+    if not versions:
+        raise ValueError("至少需要一个已核对的版本")
     folders = [root / "versions" / v for v in versions]
     records = [load(folder / "differences.json") for folder in folders]
     differences.validate(records)
@@ -89,15 +89,18 @@ def export(root, versions, destination=None):
     dest.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root) as tmp:
         log = Path(tmp) / "修订工作记录.docx"
-        doc = annotated_document(target, records)
-        doc.save(log)
-        check = word_ja.verify(log, target, bilingual=False)
-        check["comments"] = len(doc.comments)
+        check = {"comments": 0}
+        if len(records) > 1:
+            doc = annotated_document(target, records)
+            doc.save(log)
+            check = word_ja.verify(log, target, bilingual=False)
+            check["comments"] = len(doc.comments)
         for key, label in (("gpt", "GPT"), ("deepseek", "DeepSeek Pro")):
             path = Path(tmp) / f"{label} 中文回译稿.md"
             path.write_text(markdown(records[-1], key, label), encoding="utf-8")
             path.replace(dest / path.name)
-        log.replace(work / log.name)
+        if log.exists():
+            log.replace(work / log.name)
     return check
 
 

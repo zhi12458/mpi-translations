@@ -150,7 +150,7 @@ def levels(counts):
     )
 
 
-def panel(label, reports, *, detail):
+def panel(label, reports, *, detail, baseline=None):
     rows = []
     if detail:
         header = ["项目 / 满分", *map(h, reports)]
@@ -159,7 +159,9 @@ def panel(label, reports, *, detail):
             row = f'<th scope="row">{key} {title}<small>满分 {weight} · N={n}</small></th>'
             for report in reports.values():
                 item = report["items"][key]
-                note = levels(item)
+                marks = [levels(item), *(f"{title} {item[k]}" for k, title in
+                                         (("P", "偏好"), ("U", "待确认")) if item.get(k))]
+                note = " · ".join(filter(None, marks))
                 mark = f'<small class="warn">{h(note)}</small>' if note else ""
                 value = "N/A" if not n else f"{item['score']:.1f}"
                 row += f"<td>{value}{mark}</td>"
@@ -169,6 +171,9 @@ def panel(label, reports, *, detail):
         header = ["版次", "准确性 / 50", "可读性 / 50", "合计 / 100"]
         for version, report in reports.items():
             flag = "<small>暂定</small>" if report["provisional"] else ""
+            if report.get("critical_pending"):
+                ids = "、".join(report["critical_pending"])
+                flag += f'<small class="warn">关键待确认，未通过 {h(ids)}</small>'
             row = f'<th scope="row">{h(version)}{flag}</th>'
             for key in ("A", "R"):
                 note = levels(report["counts"][key]) or "无计分偏差"
@@ -177,6 +182,10 @@ def panel(label, reports, *, detail):
         foot = ""
         if len(reports) > 1:
             old, new = list(reports)[-2:]
+            if baseline is not None:
+                if baseline not in reports or baseline == new:
+                    raise ValueError("Invalid comparison baseline")
+                old = baseline
             changes = []
             for k, title in zip("ART", ("准确性", "可读性", "合计")):
                 diff = reports[new][k] - reports[old][k]
@@ -215,12 +224,17 @@ def issue(case, names):
         level, text = case["versions"][name]
         state = case["status"][name]
         badge = state if level == "-" else f"{state} · {level}"
-        parts.append(quote(name, text or "此处无对应译文", tag(badge, level != "-")))
+        parts.append(quote(name, text or "此处无对应译文", tag(badge, level not in ("-", "P"))))
     last = names[-1]
     refs = "、".join(map(h, case["refs"])) or "跨版复核补记"
     note = f'<p class="muted">{h(case["key"])}　原评分记录　{refs}</p>'
+    if "review" in case:
+        review = case["review"]
+        for field, title in (("source", "本轮来源"), ("impact", "阅读或原意影响"),
+                             ("counterevidence", "反证"), ("reason", "本轮裁决依据")):
+            note += f'<p class="why"><b>{title}</b>{h(review[field])}</p>'
     label = f"{case['item']} {RUBRIC[case['item']][0]}"
-    summary = tag(f"{last} {case['status'][last]}", case["versions"][last][0] != "-")
+    summary = tag(f"{last} {case['status'][last]}", case["versions"][last][0] not in ("-", "P"))
     return entry(
         case["unit"],
         case["zh"],
@@ -246,10 +260,19 @@ def render(result, notes=None):
     notes = notes or {}
     title = h(notes.get("title") or "中译日多版审议对照")
     names = list(result["historical"])
-    groups = [("各轮原分", result["historical"])]
+    groups = [("各轮审校分", result["historical"])]
     if "paired" in result:
         groups.append(("同口径复算", {name: result["paired"][name] for name in names}))
-    overview = "".join(panel(label, data, detail=False) for label, data in groups)
+    overview = "".join(panel(label, data, detail=False, baseline=notes.get("baseline"))
+                       for label, data in groups)
+    prior = ""
+    if result.get("frozen_baseline"):
+        name, old = next(iter(result["frozen_baseline"].items()))
+        prior = (
+            f'<p class="muted">{h(name)} 上轮封存复算　准确性 {old["A"]:.1f}　'
+            f'可读性 {old["R"]:.1f}　合计 {old["T"]:.1f}{"（暂定）" if old["provisional"] else ""}。'
+            '本轮复算统一复核各版，基线重判产生的分差不计作改译成果。</p>'
+        )
     breakdown = "".join(panel(label, data, detail=True) for label, data in groups)
     links = [("scores", "评分总览"), ("items", "十二项明细")]
     sections = []
@@ -326,10 +349,12 @@ placeholder="搜索段号、中文、日文或审议意见"><button id="clear">�
         items = "".join(f"<li>{h(line)}</li>" for line in notes["caveats"])
         limits = f'<aside class="note"><b>审阅提示</b><ul>{items}</ul></aside>'
     hashes = "".join(f"<dt>{h(v)} 日文及注音</dt><dd>{h(result['targets'][v])}</dd>" for v in names)
+    if "adjudicator" in result:
+        hashes += f'<dt>本轮独立复核会话</dt><dd>{h(result["adjudicator"])}</dd>'
     method = (
         "同口径复算将各轮疑点逐版回查，沿用原手册。两组分数分开保留，复算不改变审校结论。"
         if "paired" in result
-        else "仅列各轮原分，未作同口径复算。"
+        else "仅列各轮审校分，未作同口径复算。"
     )
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
@@ -337,7 +362,7 @@ placeholder="搜索段号、中文、日文或审议意见"><button id="clear">�
 <span class="kicker">MPI　中译日　／　多版审议</span><button id="print">打印全文</button></div>
 <h1>{title}</h1><p class="intro">{h(notes.get("intro"))}</p></header><nav>{nav}</nav>
 <section id="scores"><div class="caption"><h2>评分总览</h2><span>{h(result["rule_version"])}</span></div>
-<div class="twins overview">{overview}</div><p class="muted">{method}</p>{limits}</section>
+<div class="twins overview">{overview}</div>{prior}<p class="muted">{method}</p>{limits}</section>
 <section id="items"><div class="caption"><h2>十二项明细</h2><span>按原文确定适用范围</span></div>
 <div class="twins breakdown">{breakdown}</div><p class="muted">N 为适用单元数。轻微、明显、严重偏差分别记作 L、M、S。
 同项目同单元取最高程度，跨项合计。手册分档计分，同分也可能对应不同数量的偏差。待确认和表达偏好不扣分。</p></section>

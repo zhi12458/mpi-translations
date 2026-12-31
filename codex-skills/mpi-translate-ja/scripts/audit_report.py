@@ -8,6 +8,7 @@ from html import escape
 from pathlib import Path
 
 from differences import STYLE, _revision
+from reader_outcomes import locate_issue
 from scoring import RUBRIC, make_scope
 
 
@@ -97,7 +98,8 @@ def issue_location(issue, rows):
     return tag
 
 
-def codex_receipts(root, editions, gaps):
+def codex_receipts(root, editions, gaps, *, reading_blocked=False):
+    imports = []
     sessions = [
         ("译前", "中文拆分及英文对照", root / "codex/split"),
         ("初稿", "日文主译", root / "codex/draft"),
@@ -105,12 +107,22 @@ def codex_receipts(root, editions, gaps):
     for folder in editions:
         if (folder / "gpt-polish").exists():
             sessions.append((folder.name, "全文日语精修", folder / "gpt-polish"))
+        if (folder / "polish.json").is_file():
+            review = read(folder / "polish.json", {}, gaps)
+            if review.get("source") == "imported":
+                imports.append([html(folder.name), html(review.get("declared_session")),
+                                html(review.get("prompt_sha256")), html(compact(review.get("result")))])
+                gaps.append(f"{folder.name} 全文日语精修为导入结果，另核会话来源和设置")
         for pilot in sorted(folder.glob("pilot-*")):
-            sessions.append((folder.name, "节选盲读 " + html(pilot.name), pilot))
+            if pilot.is_dir():
+                sessions.append((folder.name, "节选盲读 " + html(pilot.name), pilot))
         for trial in sorted(folder.glob("control-*")):
-            sessions.append((folder.name, "同题补测 " + html(trial.name), trial))
+            if trial.is_dir():
+                sessions.append((folder.name, "同题补测 " + html(trial.name), trial))
         if (folder / "gpt-calibration").exists():
             sessions.append((folder.name, "跨版意见核查", folder / "gpt-calibration"))
+        if (folder / "gpt-evidence").exists():
+            sessions.append((folder.name, "对照讲者其他原文核查", folder / "gpt-evidence"))
         if (folder / "gpt-masked").exists():
             sessions.append((folder.name, "同段多处遮蔽复核", folder / "gpt-masked"))
         if (folder / "gpt-paired").exists():
@@ -124,12 +136,14 @@ def codex_receipts(root, editions, gaps):
             ("dharma", "佛法学习者盲读"),
         ]:
             path = folder / ("gpt-" + name)
-            if name != "dharma" or path.exists() or folder == editions[-1]:
+            if name != "dharma" or path.exists() or (folder == editions[-1] and not reading_blocked):
                 sessions.append((folder.name, label, path))
     seen, body = set(), []
     for version, label, path in sessions:
         r = read(path / "receipt.json", {}, gaps)
         identity = r.get("identity")
+        if r.get("status") == "failed":
+            label += "（调用失败，未采用）"
         if not identity or identity in seen or r.get("status") != "complete" or r.get("tool_calls"):
             gaps.append(f"{version} {label} 的会话标识、状态或隔离记录须核实")
         seen.add(identity)
@@ -151,10 +165,13 @@ def codex_receipts(root, editions, gaps):
             body,
             searchable=True,
         )
+        + ("<h3>导入的日语编辑意见</h3><p>另行保存会话依据。结构核验不证明会话身份，"
+           "结果摘要按紧凑 JSON 计算。失败调用不列为有效审阅。</p>"
+           + table(["版本", "登记会话", "输入摘要", "结果摘要"], imports) if imports else "")
     )
 
 
-def receipts(root, gaps):
+def receipts(root, gaps, *, reading_blocked=False):
     labels = {
         "analysis": "全文分析",
         "explain": "难点解释",
@@ -181,7 +198,9 @@ def receipts(root, gaps):
             revisions = revision_grants(root, auth, provider)
         spent = dict.fromkeys(revisions, 0)
         legacy = 0
-        if not paths or type(ceiling) is not int:
+        unused = (reading_blocked and provider == "sakana" and not paths
+                  and not any((root / "calls").glob("sakana-*")))
+        if (not paths and not unused) or type(ceiling) is not int:
             gaps.append(f"{display} 的请求记录或限额须核查")
         complete = 0
         tokens = []
@@ -222,7 +241,7 @@ def receipts(root, gaps):
                     html(r.get("started")),
                 ]
             )
-        if not complete:
+        if not complete and not unused:
             gaps.append(f"{display} 暂无已完成的请求记录")
         if type(ceiling) is int and legacy > ceiling:
             gaps.append(f"{display} 的请求记录或限额须核查")
@@ -254,6 +273,21 @@ def receipts(root, gaps):
     )
 
 
+def recorded_admission(score):
+    """Report the pre-reading decision. Later reader issues affect delivery separately."""
+    if score.get("eligible") is not True or score.get("blockers"):
+        return "未确认"
+    return "符合"
+
+
+def blocked_before_reading(folder, score):
+    """Only describe a documented stop with no evidence of a reader attempt."""
+    return (score.get("eligible") is False and bool(score.get("blockers"))
+            and not any((folder / name).exists() for name in (
+                "sakana.json", "gpt-dharma", "gpt-dharma.json", "reader-decisions.json",
+                "reader-judgments.json", "reader-outcomes.json")))
+
+
 def report(root, versions):
     if (
         not versions
@@ -270,7 +304,6 @@ def report(root, versions):
     conclusion = read(
         conclusion_file if conclusion_file.exists() else root / "work/conclusion.json", {}, gaps
     )
-    api_html = receipts(root, gaps)
     editions = [root / "versions" / v for v in versions]
     targets = [read(f / "target.json", [], gaps) for f in editions]
     latest = targets[-1]
@@ -380,7 +413,7 @@ def report(root, versions):
                 html(sc.get("T")),
                 html(obs),
                 f"{len(sc.get('coverage', []))} / {len(rows)}",
-                "符合" if sc.get("eligible") else "未确认",
+                recorded_admission(sc),
             ]
         )
         title = f"{html(ver)}　十二项审议记录"
@@ -560,8 +593,17 @@ def report(root, versions):
             )
         reports.append((f"score-{n}", f"{ver} 审议与改动", "".join(content)))
 
+        reading_blocked = final and blocked_before_reading(f, sc)
+        if reading_blocked:
+            readers.append(note(html(ver), "本版未达到盲读条件。两组均未测试，复述和重要阅读意见均无结果。"
+                                + bullets([locate(x) for x in sc["blockers"]])))
+            continue
         reader_notes = get("reader-decisions.json")
-        if (f / "recall.json").exists():
+        if ((f / "recall.json").exists() and not final
+                and not any((f / name).exists() for name in
+                            ("sakana.json", "gpt-dharma.json", "gpt-dharma", "reader-decisions.json"))):
+            readers.append(note(html(ver), "已有题单。该中间稿未进行正式读者盲读。"))
+        elif (f / "recall.json").exists():
             from stages import check_recall
 
             try:
@@ -610,17 +652,17 @@ def report(root, versions):
             for j, issue in enumerate(findings):
                 ident = issue.get("id")
                 act = actions[j] if j < len(actions) and actions[j].get("id") == ident else {}
-                if not act.get("reason") or (final and act.get("decision") != "retain"):
-                    gaps.append(f"{ver} {label} 第 {j + 1} 条须核查处理结果")
-                decision = {"retain": "保留原译", "revise": "修改", "pending": "待核"}.get(
-                    act.get("decision"), act.get("decision")
-                )
                 location = mapping.get(ident, ident)
-                quote = re.sub(r"〔[^〕]+〕", "", issue.get("ja") or "")
-                exact = [r["id"] for r in rows if quote and quote in r["ja"]]
+                actual = locate_issue(issue, location, rows)
+                decision = {"retain": "保留原译", "revise": "建议修改", "pending": "待核",
+                            "defer": "待裁决", "note": "建议加注"}.get(act.get("decision"))
+                if not act.get("reason") or not decision:
+                    gaps.append(f"{ver} {label} 第 {j + 1} 条 {actual} 缺少处理决定或理由")
+                elif final and act.get("decision") != "retain":
+                    gaps.append(f"{ver} {label} 第 {j + 1} 条 {actual} {decision}，尚未关闭")
                 source_label = link(location)
-                if len(exact) == 1 and exact[0] != location:
-                    source_label = f"{link(exact[0])}（引文定位，回执原对应 {link(location)}）"
+                if actual != location:
+                    source_label = f"{link(actual)}（引文定位，回执原对应 {link(location)}）"
                 readers.append(
                     note(
                         f"{source_label}　{html(ident)}　{html(issue.get('severity'))}",
@@ -641,16 +683,14 @@ def report(root, versions):
         sections[0] = sections[0].replace(
             "</section>", "<h3>末版未决意见</h3>" + bullets(outstanding) + "</section>"
         )
-    if gaps:
-        marks[-1][-1] = "待核"
     add(
         "summary-scores",
         "各版评分",
         table(
-            ["版本", "准确性 / 50", "可读性 / 50", "总分 / 100", "等级", "原段覆盖", "评分准入"],
+            ["版本", "准确性 / 50", "可读性 / 50", "总分 / 100", "等级", "原段覆盖", "盲读前评分准入记录"],
             marks,
         )
-        + "<p>准入须在复核后同时达到总分 80 和准确性 40，全文已核，资料齐全，必改项和重大疑点已处理。"
+        + "<p>末栏保留各版进入盲读前的评分结论。后续读者意见、证据缺项和交付状态请看页首。准入须在复核后同时达到总分 80 和准确性 40，全文已核，资料齐全，必改项和重大疑点已处理。"
         "可读性 35 分及阅读体验 25 分仅供试行。各版 N 为适用单元，L、M、S 分别为轻微、明显和严重偏差，"
         "P 为偏好，U 为待确认。</p>",
     )
@@ -722,7 +762,9 @@ def report(root, versions):
             ]
         ),
     )
-    add("calls", "接口请求与用量", api_html + codex_receipts(root, editions, gaps))
+    api_html = receipts(root, gaps, reading_blocked=reading_blocked)
+    add("calls", "接口请求与用量",
+        api_html + codex_receipts(root, editions, gaps, reading_blocked=reading_blocked))
     add(
         "sources",
         "输入及版本",
