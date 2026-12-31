@@ -63,7 +63,7 @@ def build(mpi, strategy, out):
         "references/workflows/xmind-translation.md",
     ]:
         files[name] = project_file(name)
-    for name in ["install.py", "mpi.py", "entry.md", "requirements.txt", "AGENTS.md"]:
+    for name in ["install.py", "mpi.py", "mpi_refs.py", "entry.md", "requirements.txt", "AGENTS.md"]:
         files[name] = (HERE / "app" / name).read_bytes()
     for name, data in files.items():
         if re.search(

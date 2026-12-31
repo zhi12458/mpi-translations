@@ -29,6 +29,11 @@ def package_files(src):
     if not license_file.is_file():
         license_file = src / "LICENSE"
     yield Path("LICENSE"), license_file.read_bytes()
+    updater = src.parents[1] / "distribution/app/mpi_refs.py"
+    if updater.is_file():
+        yield Path("scripts/mpi_refs.py"), updater.read_bytes()
+    elif not (src / "scripts/mpi_refs.py").is_file():
+        raise FileNotFoundError("缺少资料更新器")
     for folder, pattern in (("scripts", "*.py"), ("tests", "*.py"), ("references", "*.md"),
                             ("assets", "*.xlsx"), ("assets", "*.pdf")):
         files.extend(sorted((src / folder).glob(pattern)))
@@ -49,7 +54,10 @@ def entry(version):
 请先完整读取 `{sk / 'SKILL.md'}` 与其 references/local.md，按其中的法语流程 C 执行。
 此版本的项目根目录为 `{version}`。操作命令中 PY 使用 `{version / 'env' / PYTHON}`，
 SK 使用 `{sk}`。先以该解释器加 -X utf8 -B 运行 SK/scripts/check_install.py。
-原稿和结果保留在用户选定的工作区，所有译审工作目录均置于安装目录之外。
+新任务在定版前，用 PY 执行 SK/scripts/mpi_refs.py fr RUN SK/assets，RUN 为新工作目录，JOB 为 RUN/work。
+手册和术语一律使用返回目录的文件，terms.md 示例的 V3 和 HASH 改用该目录的工作簿及 version.json 对应的 SHA-256。
+手册更新时分别记录翻译手册与本机评分底本的摘要。续做时用相同命令核对 RUN/mpi-references，不会联网。无快照的历史任务使用原记录，禁止改绑。
+离线回退须说明版本，校验失败停止。原稿和结果保留在用户选定的工作区，所有译审工作目录均置于安装目录之外。
 独立会话不可继承历史。缺少会话或审校证据时报告缺项，禁止用模拟结果代替。
 """.encode("utf-8")
 
@@ -133,7 +141,7 @@ if __name__ == "__main__":
             repo = Path(temp) / "mpi"
             run("git", "clone", "-c", "core.autocrlf=false", "--sparse", "--depth=1",
                 "--filter=blob:none", "--branch=main", "https://github.com/zhi12458/mpi-translations.git", repo)
-            run("git", "-C", repo, "sparse-checkout", "set", REL.as_posix())
+            run("git", "-C", repo, "sparse-checkout", "set", REL.as_posix(), "distribution/app")
             if (repo / "install_fr.py").read_bytes() != Path(__file__).read_bytes():
                 raise RuntimeError("安装器与当前主分支不一致，请重新下载")
             install(Path.home(), repo / REL)

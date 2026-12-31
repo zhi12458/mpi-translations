@@ -10,6 +10,8 @@ import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+from mpi_refs import pin
+
 from install import (
     BASE,
     BIN,
@@ -139,7 +141,8 @@ def start(project, source):
         "sha256": hashval,
     }
     save(task / "source.json", info)
-    return {**info, "task": str(task), "consent": permitted(project)}
+    refs = pin("en", task, ROOT / "repos/mpi-translations/references/guide")
+    return {**info, "task": str(task), "consent": permitted(project), "references": refs}
 
 
 def checked_task(project, path):

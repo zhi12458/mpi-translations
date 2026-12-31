@@ -62,7 +62,8 @@ class Delivery(unittest.TestCase):
         with self.assertRaises(PermissionError):
             mpi.send(self.a, None, None, None)
 
-    def test_freeze(self):
+    @patch.object(mpi, "pin", return_value={})
+    def test_freeze(self, pin):
         doc = self.doc("內容。")
         a = Path(mpi.start(self.a, doc)["task"])
         self.assertNotEqual(str(a), mpi.start(self.a, doc)["task"])

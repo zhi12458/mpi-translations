@@ -34,7 +34,13 @@ def entry(version):
 - 手册 RULES 为 `{skill / 'assets/manual-20261225.docx'}`。
 - 术语及读音表 GLOSSARY 为 `{skill / 'assets/glossary-20261226.xlsx'}`。
 
-新任务运行 SK/scripts/check_install.py 自检。prepare.py 的 --rules 和 --glossary 使用上述文件，
+先运行 SK/scripts/check_install.py 做离线自检。新任务在准备原稿前，使用 PY 执行
+SK/scripts/mpi_refs.py ja TASK SK/assets（TASK 为本篇独立工作目录）。翻译和术语查证必须用返回目录中的
+manual-20261225.docx 和 glossary-20261226.xlsx。将该术语表传给 prepare.py --glossary。
+评分规则仍按入口 RULES 传给 --rules。若手册更新且评分标准不变，先读新手册并逐项落实其非评分要求，
+在工作记录中另列实际翻译手册和评分底本的摘要。不得把评分底本标成新版手册。
+已有 mpi-references 的任务用相同命令核对原版，旧任务无快照则沿用原记录，不补绑新资料。
+如提示远端未确认，告知使用的本机版本。校验失败停止，不绕过评审。
 已有任务保留对应版本、实际授权及工作记录。日译默认标准翻译。用户原稿及译稿放在用户指定的工作区，
 每篇独立目录。需要补充凭据时运行 SK/scripts/credentials_ja.py --configure，仅在本机密码框输入。
 发送材料前确认范围和两家服务各自的请求上限。未授权只准备本地材料。不得把离线自检当作真实译审。

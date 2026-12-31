@@ -18,6 +18,9 @@ class InstallationTest(unittest.TestCase):
             home = Path(td) / "新 用户"
             source = Path(td) / "src" / REL
             shutil.copytree(SOURCE, source)
+            shared = Path("distribution/app/mpi_refs.py")
+            (source.parents[1] / shared).parent.mkdir(parents=True)
+            shutil.copyfile(SOURCE.parents[1] / shared, source.parents[1] / shared)
             shutil.copyfile(SOURCE.parents[1] / "LICENSE", source.parents[1] / "LICENSE")
             entry = home / ".agents/skills" / NAME / "SKILL.md"
             with patch.dict(os.environ, CODEX_HOME=str(home / ".codex")):

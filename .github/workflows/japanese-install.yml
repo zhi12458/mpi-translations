@@ -25,6 +25,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            distribution/app
             codex-skills/mpi-translate-ja
             references/workflows
             distribution/ja
