@@ -18,7 +18,7 @@ def git(*args):
 
 def build(dest):
     revision = git("rev-parse", "HEAD").decode().strip()
-    names = ["LICENSE", "references/workflows/chinese-to-japanese.md"]
+    names = ["distribution/ja/AGENTS.md", "LICENSE", "references/workflows/chinese-to-japanese.md"]
     for name in git("ls-tree", "-r", "--name-only", revision, "--", SKILL).decode().splitlines():
         if re.fullmatch(r"SKILL\.md|agents/openai\.yaml|scripts/[a-z_]+\.py|references/[a-z-]+\.md|"
                         r"assets/(manual-20261225\.docx|glossary-20261226\.xlsx)|"
@@ -30,7 +30,7 @@ def build(dest):
             raw = git("show", f"{revision}:{name}")
             if re.search(rb"/Users/[^/\s]+/|sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|BEGIN .*PRIVATE KEY", raw):
                 raise ValueError(name)
-            z.writestr(zipfile.ZipInfo(name), raw, compress_type=zipfile.ZIP_DEFLATED)
+            z.writestr(zipfile.ZipInfo("AGENTS.md" if name == "distribution/ja/AGENTS.md" else name), raw, compress_type=zipfile.ZIP_DEFLATED)
     archive = data.getvalue()
     digest = hashlib.sha256(archive).hexdigest()
     script = git("show", f"{revision}:distribution/ja/installer.py")

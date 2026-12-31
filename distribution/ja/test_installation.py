@@ -32,6 +32,7 @@ def check(tmp):
         first = install(home, payload, digest)
         assert first == install(home, payload, digest)
         assert dest.read_bytes() == (first / "entry.md").read_bytes()
+        assert (first / "AGENTS.md").is_file()
         for group in ["references", "scripts", "assets", "vendor", "agents"]:
             for f in (ROOT / SKILL / group).iterdir():
                 if f.is_file() and not f.name.startswith("."):
@@ -46,6 +47,12 @@ def check(tmp):
             else:
                 raise AssertionError("self-check failure ignored")
         assert dest.read_bytes() == before
+        # Simulate an upgrade and verify the prior release still works on rollback.
+        (first / "id").write_text("old-release", encoding="ascii")
+        upgraded = install(home, payload, digest)
+        assert upgraded != first and (first / "entry.md").read_bytes() == before
+        dest.write_bytes(before)
+        assert data["active"](home, home / ".mpi-ja", dest.parent) == first
         dest.write_bytes(b"custom")
         try:
             install(home, payload, digest)

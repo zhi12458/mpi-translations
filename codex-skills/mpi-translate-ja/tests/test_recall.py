@@ -117,7 +117,7 @@ class Recall(unittest.TestCase):
             else:
                 path = self.folder / name
                 path.mkdir(exist_ok=True)
-                (path / "prompt.txt").write_text(prompt)
+                (path / "prompt.txt").write_bytes(prompt.encode())
                 receipt = {"prompt_sha256": sha(prompt.encode())}
             result = {"coverage": ["J001", "J002"], "summary": "感想", "issues": []}
             if replies is not None:

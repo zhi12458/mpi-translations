@@ -4,7 +4,6 @@ import argparse
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 
 import prepare
@@ -72,5 +71,7 @@ if __name__ == "__main__":
     options = parser.parse_args()
     verify()
     if options.demo:
+        from credentials_ja import vault
+        vault()  # Verify the platform backend without reading credentials.
         demo(options.demo)
     print(cli_support())

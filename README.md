@@ -1,8 +1,10 @@
 # MPI 翻译技能与术语库
 
-[安装法语技能](#法语一键安装) · [日常提示词](#日常提示词) · [全部技能](#技能索引) · [术语库与标准](#术语库与标准) · [授权范围](#授权范围)
+[日语安装说明](distribution/ja/README.md) · [日译提示词](distribution/ja/usage.md) · [安装法语技能](#法语一键安装) · [日常提示词](#日常提示词) · [全部技能](#技能索引) · [术语库与标准](#术语库与标准) · [授权范围](#授权范围)
 
 **中译法支持 Windows 和 macOS。** 已登录 Codex 的用户可以直接复制下方提示词。下载公开资料无需 GitHub 账号。法语流程 C 使用 Codex，无需 DeepSeek 密钥，默认不向 MITRA 发送材料。
+
+**中译日** 使用独立的 `$mpi-translate-ja` 技能。通过专用链接安装，随包提供[日语组审定手册](codex-skills/mpi-translate-ja/assets/manual-20261225.docx)及[中日术语与读音表](codex-skills/mpi-translate-ja/assets/glossary-20261226.xlsx)。公开副本已移除作者信息和本机路径。完整流程使用 Codex、DeepSeek 和 Sakana。见[日译安装说明](distribution/ja/README.md)。
 
 ## 法语一键安装
 
