@@ -51,7 +51,8 @@ def entry(version):
 
 # MPI 中文译法语
 
-请先完整读取 `{sk / 'SKILL.md'}` 与其 references/local.md，按其中的法语流程 C 执行。
+请先完整读取 `{sk / 'SKILL.md'}` 与其 references/local.md，默认按 C＋OMP＋DeepSeek 执行。仅在用户明确指定纯 C 时采用纯 C。
+先核实所需模型、OMP、外发授权及额度，缺项时说明并保留进度，不自动降级。
 此版本的项目根目录为 `{version}`。操作命令中 PY 使用 `{version / 'env' / PYTHON}`，
 SK 使用 `{sk}`。先以该解释器加 -X utf8 -B 运行 SK/scripts/check_install.py。
 新任务在定版前，用 PY 执行 SK/scripts/mpi_refs.py fr RUN SK/assets，RUN 为新工作目录，JOB 为 RUN/work。

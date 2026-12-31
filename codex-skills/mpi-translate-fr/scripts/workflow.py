@@ -8,7 +8,7 @@ from pathlib import Path
 from comparison_fr import calibrate, pairs, polish_changes, polish_diff, reader_panel
 from feedback_fr import feedback
 from panel_fr import reconcile
-from review_fr import ROLES, audit, bind, packet, record, with_back
+from review_fr import EXTRA, ROLES, audit, bind, packet, record, with_back
 from source_fr import analysis_units, digest, freeze, frozen, index, read
 from word_fr import export_docs, verify_docs
 
@@ -30,7 +30,7 @@ def main():
         p = sub.add_parser(command)
         for key in names.split():
             if key == "role":
-                p.add_argument("role", choices=(*ROLES, "semantic"))
+                p.add_argument("role", choices=(*ROLES, *EXTRA, "semantic"))
             else:
                 p.add_argument(key, type=str if key == "version" else Path)
         if command == "reconcile":
@@ -38,12 +38,13 @@ def main():
         if command in ("feedback", "reconcile"):
             p.add_argument("--decisions", type=Path, help="核对本轮意见的逐项裁定")
         if command == "freeze":
+            p.add_argument("--profile", choices=("c-omp-deepseek", "c"), default="c-omp-deepseek")
             p.add_argument("--transcription", help="仅用于已逐块核对的转录，记录依据与范围")
         if command in ("packet", "record", "audit"):
             p.add_argument("--version", help="绑定在工作目录下的版本目录名")
         if command == "audit":
             p.add_argument("directories", type=Path, nargs="+")
-            p.add_argument("--require-all", action="store_true", help="检查同版角色及适用的第二份复审记录是否齐全")
+            p.add_argument("--require-all", action="store_true", help="检查本流程所需角色是否齐全")
     a = parser.parse_args()
     if getattr(a, "version", None) is not None and (
             Path(a.version).name != a.version or a.version in ("", ".", "..")):
@@ -67,7 +68,7 @@ def main():
             case "index":
                 result = index(a.original)
             case "freeze":
-                result = {"source_sha256": freeze(a.original, read(a.blocks), a.job, transcription=a.transcription)}
+                result = {"source_sha256": freeze(a.original, read(a.blocks), a.job, transcription=a.transcription, profile=a.profile), "profile": a.profile}
             case "analysis":
                 notes = read(a.job / "analysis.json")
                 analysis_units(frozen(a.job), notes)

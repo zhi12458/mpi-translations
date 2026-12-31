@@ -30,6 +30,9 @@ class InstallationTest(unittest.TestCase):
                 self.assertEqual(len(list((home / ".mpi-fr").glob("demo-*/example/交付样例/*.docx"))), 6)
                 original = entry.read_bytes()
                 self.assertIn(str(v1 / REL).encode(), original)
+                self.assertIn("默认按 C＋OMP＋DeepSeek".encode(), original)
+                for name in ("scripts/points_fr.py", "references/points.md", "scripts/panel_fr.py"):
+                    self.assertEqual((v1 / REL / name).read_bytes(), (source / name).read_bytes())
                 workbook = next((source / "assets").glob("*.xlsx"))
                 saved = workbook.read_bytes()
                 workbook.write_bytes(b"broken")

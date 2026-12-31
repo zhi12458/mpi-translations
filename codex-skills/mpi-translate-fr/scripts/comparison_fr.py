@@ -164,33 +164,98 @@ def _changed_rows(draft, polished):
     return changed
 
 
+def _spans(before, after):
+    """Map each visible edit to half-open character ranges, preserving whitespace."""
+    def split(text):
+        tokens = list(re.finditer(r"\w+|\s+|[^\w\s]", text))
+        return [t[0] for t in tokens], [t.start() for t in tokens] + [len(text)]
+    a, ai = split(before)
+    b, bi = split(after)
+    return [{"before": [ai[i], ai[j]], "after": [bi[k], bi[l]]}
+            for op, i, j, k, l in SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+            if op != "equal"]
+
+
 def polish_diff(draft, polished):
-    """Prepare a neutral worksheet without asking the writer to justify edits."""
-    return [dict(id=key, zh=a["zh"], before=a["fr"], after=b["fr"],
-                 gain="", scope="", verdict="待核")
-            for key, (a, b) in _changed_rows(draft, polished).items()]
+    """Keep one row per paragraph. The coordinator may group related positions."""
+    rows = []
+    for key, (a, b) in _changed_rows(draft, polished).items():
+        row = dict(id=key, zh=a["zh"], before=a["fr"], after=b["fr"])
+        spans = _spans(row["before"], row["after"])
+        blank = dict(gain="", scope="", verdict="待核")
+        if len(spans) == 1:
+            row.update(blank)
+        else:
+            row.update(spans=spans, changes=[])
+            for n, span in enumerate(spans, 1):
+                change = dict(parts=[n], zh=row["zh"], **blank)
+                for field, (i, j) in span.items():
+                    change[field] = row[field][max(0, i - 25):j + 25]
+                row["changes"].append(change)
+        rows.append(row)
+    return rows
+
+
+def _covers(text, quote, start, end):
+    # An insertion has an empty range on one side. Its quote must touch the seam.
+    pos = text.find(quote, max(0, end - len(quote)))
+    return 0 <= pos <= start
+
+
+def _check_note(key, note, a, b, spans):
+    for field, text in (("zh", a["zh"]), ("before", a["fr"]), ("after", b["fr"])):
+        quote = note.get(field)
+        if not present(quote) or quote not in text:
+            raise ValueError(f"{key} 缺少原句证据 {field}")
+        if spans and field != "zh" and not _covers(text, quote, min(s[field][0] for s in spans),
+                                                   max(s[field][1] for s in spans)):
+            raise ValueError(f"{key} 引文没有覆盖所列位置 {field}")
+    if not present(note.get("gain")) or not present(note.get("scope")):
+        raise ValueError(f"{key} 缺少收益或范围依据")
+    if note.get("verdict") not in ("保留修改", "恢复原译", "待核"):
+        raise ValueError(f"{key} 取舍未知")
+    return note["verdict"] != "保留修改"
 
 
 def polish_changes(draft, polished, notes):
-    """Check coverage and citations, leaving semantic judgment to the reviewer."""
+    """Validate evidence against the actual versions, not worksheet annotations."""
     changed = _changed_rows(draft, polished)
     entries = _rows(notes) if notes != [] else {}
     if entries.keys() != changed.keys():
         raise ValueError(f"改动说明与实际段落不符 {sorted(entries.keys() ^ changed.keys())}")
-    pending = []
+    pending, paragraph_only = {}, []
     for key, note in entries.items():
         a, b = changed[key]
-        for field, text in (("zh", a["zh"]), ("before", a["fr"]), ("after", b["fr"])):
-            if not present(note[field]) or note[field] not in text:
-                raise ValueError(f"{key} 缺少原句证据 {field}")
-        if not present(note["gain"]) or not present(note["scope"]):
-            raise ValueError(f"{key} 缺少收益或范围依据")
-        if note.get("verdict") not in ("保留修改", "恢复原译", "待核"):
-            raise ValueError(f"{key} 取舍未知")
-        if note["verdict"] != "保留修改":
-            pending.append(key)
-    return {"changed": list(changed), "pending": pending,
-            "input_sha256": digest([draft, polished, notes])}
+        spans = _spans(a["fr"], b["fr"])
+        if "changes" not in note and "spans" not in note:
+            if len(spans) > 1:
+                # Older worksheets are readable, but cannot clear individual changes.
+                _check_note(key, note, a, b, [])
+                paragraph_only.append(key)
+                pending[key] = list(range(1, len(spans) + 1))
+            elif _check_note(key, note, a, b, spans):
+                pending[key] = [1]
+            continue
+        if (note.get("spans") != spans or note.get("before") != a["fr"]
+                or note.get("after") != b["fr"] or note.get("zh") != a["zh"]):
+            raise ValueError(f"{key} 改动位置与版本不符")
+        if not isinstance(note.get("changes"), list):
+            raise ValueError(f"{key} 缺少分项")
+        remaining = set(range(1, len(spans) + 1))
+        for item in note["changes"]:
+            parts = item.get("parts")
+            if not isinstance(parts, list) or not parts:
+                raise ValueError(f"{key} 缺少位置")
+            for n in parts:
+                if type(n) is not int or n not in remaining:
+                    raise ValueError(f"{key} 位置重复或越界 {n}")
+                remaining.remove(n)
+            if _check_note(key, item, a, b, [spans[n - 1] for n in parts]):
+                pending.setdefault(key, []).extend(parts)
+        if remaining:
+            raise ValueError(f"{key} 漏核位置 {sorted(remaining)}")
+    return {"changed": list(changed), "pending": list(pending), "pending_parts": pending,
+            "paragraph_only": paragraph_only, "input_sha256": digest([draft, polished, notes])}
 
 
 def reader_panel(ballots):

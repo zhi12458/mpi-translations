@@ -2,7 +2,7 @@
 
 [日语安装说明](distribution/ja/README.md) · [日译提示词](distribution/ja/usage.md) · [安装法语技能](#法语一键安装) · [日常提示词](#日常提示词) · [全部技能](#技能索引) · [术语库与标准](#术语库与标准) · [授权范围](#授权范围)
 
-**中译法支持 Windows 和 macOS。** 已登录 Codex 的用户可以直接复制下方提示词。下载公开资料无需 GitHub 账号。法语流程 C 使用 Codex，无需 DeepSeek 密钥，默认不向 MITRA 发送材料。
+**中译法支持 Windows 和 macOS。** 已登录 Codex 的用户可以直接复制下方提示词。下载公开资料无需 GitHub 账号。默认流程为 **C＋OMP＋DeepSeek**。OMP 分别启动两次独立的 Codex 初译和润色会话。DeepSeek 分析和复核中文，再与 Codex 各自审校、盲回译。Codex 另做两次独立复审和两类法语试读。默认不调用 MITRA。
 
 **中译日** 使用独立的 `$mpi-translate-ja` 技能。通过专用链接安装，随包提供[日语组审定手册](codex-skills/mpi-translate-ja/assets/manual-20261225.docx)及[中日术语与读音表](codex-skills/mpi-translate-ja/assets/glossary-20261226.xlsx)。公开副本已移除作者信息和本机路径。完整流程使用 Codex、DeepSeek 和 Sakana。见[日译安装说明](distribution/ja/README.md)。
 
@@ -23,26 +23,29 @@
 **供 Codex 执行**
 
 1. 检查 Git 和 Python 3.12（含 venv、pip）。优先用现有工具或 Codex 自带解释器，缺少时用官方来源或系统包管理器补齐，不替换系统默认 Python。使用能运行本地命令的 Codex 客户端。
-2. 在全新临时目录用 HTTPS 按原始字节下载 [install_fr.py](https://raw.githubusercontent.com/zhi12458/mpi-translations/main/install_fr.py)，核对 SHA-256 为 `ee366611685460e12f054e2bad9c0ec04b4cbeec62839cee57522194bb6c38cf`。不符则停止，刷新主分支说明核实版本。用 Python 3.12 运行 `-X utf8 -B install_fr.py`。安装器会从公开主分支稀疏下载法语目录，校验两份资料，建立虚拟环境，运行回归测试及离线演练。无需子模块，无需克隆书稿和译稿。
+2. 在全新临时目录用 HTTPS 按原始字节下载 [install_fr.py](https://raw.githubusercontent.com/zhi12458/mpi-translations/main/install_fr.py)，核对 SHA-256 为 `c9214b011a99b23edf626aed6457ff66737e534e5d063b3e11d5b5ba561147d7`。不符则停止，刷新主分支说明核实版本。用 Python 3.12 运行 `-X utf8 -B install_fr.py`。安装器会从公开主分支稀疏下载法语目录，校验两份资料，建立虚拟环境，运行回归测试及离线演练。无需子模块，无需克隆书稿和译稿。
 3. 从输出定位“交付样例”。用可用的 Word 或 LibreOffice 渲染三稿，逐页核对中文、法语重音、页眉、分页和编号。缺字按[字体检查](codex-skills/mpi-translate-fr/references/word.md)处理。无渲染器时先尝试 Codex 自带工具，仍不可用须明确报告。核对会话是否支持不继承历史的独立角色，不能把 CLI 参数探测当成真实译审通过。
-4. 告知用户新开对话使用 `$mpi-translate-fr`。若暂未发现，重启 Codex 后查看用户目录下的 `.agents/skills/mpi-translate-fr/SKILL.md`。与另一来源的同名技能冲突时保留原件，并报告位置。
+4. 安装器只安装技能、资料与 Python 依赖。另核对 Codex、OMP（`omp`）可用性，以及 [模型和强度要求](codex-skills/mpi-translate-fr/references/local.md)。DeepSeek 使用本机安全配置的 API 密钥和额度，勿把密钥贴到对话或写入仓库。安装和离线演练不发送稿件。
+5. 告知用户新开对话使用 `$mpi-translate-fr`。若暂未发现，重启 Codex 后查看用户目录下的 `.agents/skills/mpi-translate-fr/SKILL.md`。与另一来源的同名技能冲突时保留原件，并报告位置。
 
 程序和样稿位于用户目录的 `.mpi-fr`。同版重装复用环境并生成新样稿。升级先验证再切换入口，失败保留原入口。旧版目录保留，必要时可用已核实旧版的 `entry.md` 恢复本安装器管理的入口。私人文件和译审记录请放在自己的工作目录。
 
 ## 日常提示词
 
+真实任务先核实授权范围。只有获准的中文、对应译文和必要结构会按角色发送到 DeepSeek。缺少授权、额度或指定模型时暂停并说明。要只用 Codex，请明确写“使用纯 C 流程”，无需 OMP 和 DeepSeek。
+
 上传中文原稿，按需注明读者和用途。普通书籍、文章和文档可以直接用下面的短口令。
 
 ```text
-请用 $mpi-translate-fr 按完整法语流程 C 翻译附件，完成全部译审和读者复核，交付三稿及审校报告。
+请用 $mpi-translate-fr 按完整 C＋OMP＋DeepSeek 流程翻译附件，完成全部译审和读者复核，交付三稿及审校报告。
 ```
 
 ### 新译
 
 ```text
 请使用 $mpi-translate-fr 将附件翻译成法语。
-按最新法语流程 C、V2 审校标准和 V3 中法术语库，完成独立初译、润色、
-双语审校、双人独立复审、全文盲回译、普通法语读者和佛法读者复核。
+按 C＋OMP＋DeepSeek、V2 审校标准和 V3 中法术语库，完成独立初译、润色、
+双路独立审校、双人独立复审、双份全文盲回译、普通法语读者和佛法读者复核。
 保持法义准确、导师语气自然，法语简洁流畅。
 自动完成修订和复核，交付中法对照稿.docx、独立回译稿.docx、法语清稿.docx、
 中文审校报告及待人工确认事项。
@@ -55,13 +58,13 @@
 ```text
 请使用 $mpi-translate-fr 对照中文原文，全面审校并修订附件中的已有法语译稿。
 保留原译，按 V2 标准及 V3 术语库逐段检查错译、漏译、增译、法义偏差、
-术语及法语母语表达。完成双人独立复审、全文盲回译和两类读者复核。
+术语及法语母语表达。逐处核对定名、回指、并列关系及改句，完成双人独立复审、双份全文盲回译和两类读者复核。
 列出重要修改前后对照及理由，交付三份 Word 稿和中文审校报告。
 ```
 
 ### 验收样例
 
-离线演练《窗边听雨》只验证程序。若要验证真实会话，可用上面的新译提示词搭配以下公开短文，实际译审会使用 Codex 额度。
+离线演练《窗边听雨》只验证程序。若要验证真实会话，可用上面的新译提示词搭配以下公开短文，实际译审会使用 Codex 和 DeepSeek 额度。
 
 > **听完再说**
 >

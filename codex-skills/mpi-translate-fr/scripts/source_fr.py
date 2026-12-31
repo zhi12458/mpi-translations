@@ -110,7 +110,7 @@ def validate_index(blocks):
             raise ValueError(f"{code} 请核查原文、类型和字段")
 
 
-def freeze(original, blocks, folder, *, transcription=None):
+def freeze(original, blocks, folder, *, transcription=None, profile=None):
     validate_index(blocks)
     raw = original.read_bytes()
     if transcription is None:
@@ -121,6 +121,8 @@ def freeze(original, blocks, folder, *, transcription=None):
         raise ValueError("请记录转录核对方式和范围")
     snapshot = dict(file="original" + original.suffix, original_sha256=digest(raw),
                     blocks=blocks, transcription=transcription)
+    if profile is not None:
+        snapshot["profile"] = profile
     folder.mkdir(parents=True, exist_ok=False)
     (folder / snapshot["file"]).write_bytes(raw)
     write(folder / "source.json", {**snapshot, "source_sha256": digest(snapshot)})

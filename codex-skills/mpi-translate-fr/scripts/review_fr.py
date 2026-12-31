@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from scoring import check_passages, make_scope, score
+from points_fr import points
+from scoring import READING, check_passages, make_scope, reading_score, score
 from source_fr import align, analysis_units, digest, frozen, present, read, write
 
 READERS = {
@@ -12,6 +13,32 @@ READERS = {
 }
 EARLY = ("source", "source_check", "draft")
 ROLES = (*EARLY, "polish", "bilingual", "recheck", "back", *READERS)
+EXTRA = ("ds_bilingual", "ds_back")
+
+
+def enhanced(job):
+    profile = frozen(job).get("profile", "c")
+    if profile not in ("c", "c-omp-deepseek"):
+        raise ValueError("未知法语流程")
+    return profile == "c-omp-deepseek"
+
+
+def check_runtime(job, role, identity):
+    if not enhanced(job):
+        return
+    if role == "source":
+        expected = ("deepseek", "deepseek-flash", "high")
+    elif role in ("source_check", *EXTRA):
+        expected = ("deepseek", "deepseek-v4-pro", "max")
+    else:
+        expected = ("openai", "gpt-6.3-astra", "medium")
+    runtime = "omp" if role in ("draft", "polish") else (
+        "direct" if expected[0] == "deepseek" else "codex")
+    if (tuple(identity[k] for k in IDENTITY[:3]) != expected
+            or identity["settings"].get("runtime") != runtime):
+        raise ValueError(f"{role} 模型、强度或执行方式与 C＋OMP＋DeepSeek 不符")
+
+
 REVIEW_LENSES = {
     "recheck": "增漏复审。由法语反查中文，拆开每个谓词、限定和补出的所指，逐一查依据。再从中文查漏，特别留意并列动词和抽象名词带入的新概念。",
     "semantic": "法义复审。先独立判断中文的主语、所指和语气类型，区分要求、许可、事实、推测和必然结果，再核力度。用法文普通读法反查，辨明状态、动作、回应和方法。歧义未解不得自行选定唯一读法。",
@@ -23,6 +50,14 @@ def bind(job, version, translation):
     source, notes = frozen(job), read(job / "analysis.json")
     rows = align(source, notes, translation)
     basis = read(job / "basis.json")
+    if enhanced(job) and (basis.get("paired_review") is not True or basis.get("split_review")):
+        raise ValueError("默认流程须启用双人独立复审")
+    if enhanced(job) and basis.get("edit_review") is not True:
+        raise ValueError("默认流程须启用 edit_review 逐项核验改句")
+    if basis.get("edit_review", False) is not False and (
+            basis["edit_review"] is not True or not (basis.get("paired_review") or basis.get("split_review"))):
+        raise ValueError("edit_review 须为布尔值，启用时须有独立双审")
+    points(rows, basis)
     scope = make_scope(rows, applicability=basis.get("applicability"))
     state = {"source_sha256": source["source_sha256"], "basis_sha256": digest(basis),
              "translation": translation, "rows": rows, "scope": scope}
@@ -53,8 +88,10 @@ def check_reading_gate(report, scope):
 
 
 def materials(job, role, version=None):
-    if (role not in ROLES and role != "semantic") or (role in EARLY) != (version is None):
+    if (role not in ROLES and role != "semantic" and not (role in EXTRA and enhanced(job))) or (role in EARLY) != (version is None):
         raise ValueError("分析和初译不读译稿，其余角色需指定受审版本")
+    if role == "polish" and enhanced(job) and version != "draft":
+        raise ValueError("默认流程润色须绑定 draft")
     source = frozen(job)
     binding = {"role": role, "source_sha256": source["source_sha256"]}
     if role in EARLY:
@@ -72,7 +109,7 @@ def materials(job, role, version=None):
         state = version_data(job, version)
         rows, scope = state["rows"], state["scope"]
         binding.update(version_sha256=state["version_sha256"], target_sha256=scope["target_sha256"])
-        if role == "back" or role in READERS:
+        if role in ("back", "ds_back") or role in READERS:
             visible = {"texte": [r["fr"] for r in rows]}
             if role in READERS:
                 report = read(job / version / "review.json")
@@ -86,6 +123,9 @@ def materials(job, role, version=None):
         else:
             basis = read(job / "basis.json")
             visible = {"rows": rows, "terms": basis["terms"], "audience": basis["audience"]}
+            if role == "ds_bilingual":
+                visible = {"rows": [{k: row[k] for k in ("id", "zh", "fr", "units", "focus")
+                                     if k in row} for row in rows]}
             if role == "semantic" and not basis.get("split_review"):
                 raise ValueError("法义复审需要启用 split_review")
             if role in REVIEW_LENSES and basis.get("split_review"):
@@ -112,8 +152,23 @@ def raw_review(job, version, response):
                     "accuracy_assessable": True, "materials_complete": True,
                     "previous": None, "resolved": []})
     if report["missing"] or report["blanks"]:
-        raise ValueError("三份意见必须覆盖全文")
+        raise ValueError("每份审校意见必须覆盖全文")
     return report
+
+
+def reader_ratings(output, blocks):
+    """Convert the blind reader's one-based text positions to the V2 trial format."""
+    ratings = output.get("ratings")
+    if not isinstance(ratings, list) or len(ratings) != len(READING):
+        raise ValueError("须提交五项独立阅读试评")
+    trial = {}
+    for dimension, item in zip(READING, ratings, strict=True):
+        pos = item.get("position") if isinstance(item, dict) else None
+        if type(pos) is not int or not 1 <= pos <= len(blocks):
+            raise ValueError(f"{dimension} 的 position 须为法文块号，含标题，从 1 开始")
+        trial[dimension] = dict(location=blocks[pos - 1]["id"], score=item.get("score"),
+                                evidence=item.get("evidence"))
+    return reading_score(trial)
 
 
 def _response(job, directory, version):
@@ -125,13 +180,15 @@ def _response(job, directory, version):
     output = read(directory / "response.json")
     if not output:
         raise ValueError(f"{role} 缺少返回结果")
-    if role == "bilingual" or role in REVIEW_LENSES:
+    if role in ("bilingual", "ds_bilingual") or role in REVIEW_LENSES:
         basis = read(job / "basis.json")
         if basis.get("paired_review") or basis.get("split_review"):
             raw_review(job, version, output)
         else:
             check_passages(visible["rows"], output)
-    if role == "back":
+    if role in READERS and enhanced(job):
+        reader_ratings(output, frozen(job)["blocks"])
+    if role in ("back", "ds_back"):
         if (not isinstance(output, list) or not all(map(present, output))
                 or len(output) != len(visible["texte"])):
             raise ValueError("盲回译与法文段落不一一对应")
@@ -144,6 +201,7 @@ def record(job, directory, identity, version=None):
             or not isinstance(identity.get("settings"), dict)
             or identity.get("mode") not in ("simulation", "observed")):
         raise ValueError("缺少实际提供方、模型、推理强度、会话、配置或来源类型")
+    check_runtime(job, binding["role"], identity)
     receipt = {**binding, "identity": identity}
     write(directory / "receipt.json", {**receipt, "receipt_sha256": digest(receipt)})
 
@@ -158,7 +216,10 @@ def audit(job, directories, version=None, *, require_all=False):
         if record.pop("receipt_sha256") != digest(record):
             raise ValueError(f"{d.name} 记录已改变")
         identity = record["identity"]
-        request = _response(job, d, None if record["role"] in EARLY else version)
+        role = record["role"]
+        check_runtime(job, role, identity)
+        target = "draft" if role == "polish" and enhanced(job) else version
+        request = _response(job, d, None if role in EARLY else target)
         if record != {**request, "identity": identity}:
             raise ValueError(f"{d.name} 受审版本、输入或返回记录不匹配")
         if identity["session"] in sessions:
@@ -174,6 +235,8 @@ def audit(job, directories, version=None, *, require_all=False):
                 missing.append("semantic")
         elif basis.get("paired_review") and roles.count("recheck") < 2:
             missing.append("第二份 recheck")
+        if enhanced(job):
+            missing.extend(r for r in EXTRA if r not in roles)
         if missing:
             raise ValueError("缺少角色记录 " + "、".join(missing))
         if len({r["identity"]["mode"] for r in receipts}) != 1:
@@ -182,6 +245,19 @@ def audit(job, directories, version=None, *, require_all=False):
 
 
 def with_back(job, version, directory):
+    if enhanced(job):
+        paths = [job / version / name for name in ("back", "ds_back")]
+        if Path(directory).resolve() != paths[0].resolve():
+            raise ValueError("双回译导出请指定本版 back 目录")
+        receipts = audit(job, paths, version)
+        if ([r["role"] for r in receipts] != ["back", "ds_back"]
+                or len({r["identity"]["mode"] for r in receipts}) != 1):
+            raise ValueError("两份回译须分别来自 Codex 和 DeepSeek，不能混用模拟与实测")
+        rows = version_data(job, version)["rows"]
+        outputs = [read(path / "response.json") for path in paths]
+        merged = [{**row, "back": f"Codex　{a}\nDeepSeek　{b}"}
+                  for row, a, b in zip(rows, *outputs, strict=True)]
+        return merged, receipts[0]["target_sha256"], receipts[0]["identity"]["mode"] == "simulation"
     receipt, = audit(job, [directory], version)
     if receipt["role"] != "back":
         raise ValueError("应使用全文盲回译的返回记录")

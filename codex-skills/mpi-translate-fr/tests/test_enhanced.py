@@ -1,0 +1,111 @@
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from demo import SAMPLE, setup
+from panel_fr import reconcile
+from review_fr import bind, enhanced, materials, packet, reader_ratings, record, version_data, with_back
+from source_fr import digest, frozen, read, write
+
+
+class EnhancedFrenchTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        legacy = setup(root)
+        self.assertFalse(enhanced(legacy))
+        self.job = root / "new"
+        subprocess.run([sys.executable, "-B", str(Path(__file__).parents[1] / "scripts/workflow.py"),
+                        "freeze", root / "窗边听雨.txt", root / "blocks.json", self.job],
+                       check=True, capture_output=True)
+        self.assertTrue(enhanced(self.job))
+        notes = dict(read(legacy / "analysis.json"), source_sha256=frozen(self.job)["source_sha256"])
+        write(self.job / "analysis.json", notes)
+        write(self.job / "basis.json", dict(read(legacy / "basis.json"), paired_review=True, edit_review=True))
+        self.translation = dict(read(root / "translation.json"), analysis_sha256=digest(notes))
+        for v in ("draft", "v1"):
+            bind(self.job, v, self.translation)
+        self.ids = version_data(self.job, "v1")["scope"]["paragraphs"]
+
+    def seal(self, name, runtime=None):
+        path = self.job / "v1" / name
+        role = "recheck" if name == "second" else name
+        v = None if role == "draft" else "v1"
+        packet(self.job, role, path, v)
+        ds = name.startswith("ds_")
+        output = [r[3] for r in SAMPLE] if name.endswith("back") else dict(coverage=self.ids, issues=[])
+        write(path / "response.json", self.translation if not v else output)
+        identity = dict(provider="deepseek" if ds else "openai", mode="simulation", session=name,
+                        model="deepseek-v4-pro" if ds else "gpt-6.3-astra", effort="max" if ds else "medium",
+                        settings={"runtime": runtime or ("direct" if ds else "codex")})
+        record(self.job, path, identity, v)
+
+    def test_no_fallback(self):
+        with self.assertRaisesRegex(ValueError, "执行方式"):
+            self.seal("draft", "codex")
+        with self.assertRaisesRegex(ValueError, "执行方式"):
+            self.seal("ds_back", "omp")
+
+    def test_blind_panel(self):
+        for name in ("bilingual", "recheck", "second", "ds_bilingual", "back"):
+            self.seal(name)
+        with self.assertRaises(FileNotFoundError):
+            reconcile(self.job, "v1")
+        self.seal("ds_back")
+        self.assertEqual(set(materials(self.job, "ds_back", "v1")[0]), {"texte"})
+        rows, target, sample = with_back(self.job, "v1", self.job / "v1/back")
+        self.assertTrue(sample)
+        self.assertIn("\nDeepSeek　", rows[0]["back"])
+        from word_fr import export_docs, verify_docs
+        folder = self.job / "word"
+        export_docs(folder, rows, target, sample=True)
+        verify_docs(folder, rows, target, sample=True)
+        report = reconcile(self.job, "v1")
+        self.assertIn("deepseek", report["reports"])
+        decisions = dict(binding_sha256=report["binding_sha256"], items={})
+        with self.assertRaisesRegex(ValueError, "逐段"):
+            reconcile(self.job, "v1", decisions)
+        decisions["back_checks"] = dict.fromkeys(self.ids, "模拟核对")
+        with self.assertRaisesRegex(ValueError, "edits"):
+            reconcile(self.job, "v1", decisions)
+        decisions["edits"] = []
+        self.assertFalse(reconcile(self.job, "v1", decisions)["panel_clear"])
+
+    def test_no_implicit_edit_opt_out(self):
+        basis = self.job / "basis.json"
+        params = read(basis)
+        del params["edit_review"]
+        basis.unlink()
+        write(basis, params)
+        with self.assertRaisesRegex(ValueError, "edit_review"):
+            bind(self.job, "v2", self.translation)
+
+    def test_dual_back_requires_both_records_and_matching_role(self):
+        self.seal("back")
+        folder = self.job / "v1"
+        with self.assertRaises(FileNotFoundError):
+            with_back(self.job, "v1", folder / "back")
+        self.seal("ds_back")
+        with self.assertRaisesRegex(ValueError, "本版 back"):
+            with_back(self.job, "v1", folder / "ds_back")
+        (folder / "ds_back/response.json").write_text('["changed"]', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            with_back(self.job, "v1", folder / "back")
+
+    def test_ratings_use_block_positions_not_dimension_numbers(self):
+        blocks = [{"id": "P001"}, {"id": "P002"}]
+        ratings = [dict(position=2, score=4, evidence="Une légère hésitation.") for _ in range(5)]
+        output = dict(ratings=ratings)
+        result = reader_ratings(output, blocks)
+        self.assertEqual(result["points"], 20)
+        self.assertEqual({r["location"] for r in result["ratings"].values()}, {"P002"})
+        for value in (5, 0, True, "1"):
+            ratings[-1]["position"] = value
+            with self.assertRaisesRegex(ValueError, "块号"):
+                reader_ratings(output, blocks)
+        ratings.pop()
+        with self.assertRaisesRegex(ValueError, "五项"):
+            reader_ratings(output, blocks)

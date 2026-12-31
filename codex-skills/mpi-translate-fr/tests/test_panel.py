@@ -98,7 +98,7 @@ class ReviewPanelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "版本名"):
             reconcile(self.job, "v1", previous="../other")
 
-    def split(self, second="semantic"):
+    def split(self, second="semantic", extra=False):
         basis = self.job / "basis.json"
         data = read(basis)
         basis.unlink()
@@ -106,6 +106,8 @@ class ReviewPanelTests(unittest.TestCase):
         t = read(self.root / "translation.json")
         bind(self.job, "draft", t)
         t["groups"][5]["fr"] = t["groups"][5]["fr"].replace("frappent", "tombent sur")
+        if extra:
+            t["groups"][5]["fr"] += " Encore."
         bind(self.job, "candidate", t)
         coverage = version_data(self.job, "candidate")["scope"]["paragraphs"]
         for name, role in (("bilingual", "bilingual"), ("recheck", "recheck"), ("second", second)):
@@ -114,6 +116,22 @@ class ReviewPanelTests(unittest.TestCase):
             write(path / "response.json", dict(issues=[], coverage=coverage))
             record(self.job, path, dict(mode="simulation", provider="fixture", model="mock",
                    effort="none", session=name, settings={}), "candidate")
+
+    def test_split_each_change_keeps_its_modality_evidence(self):
+        from comparison_fr import polish_diff
+        self.split(extra=True)
+        report = reconcile(self.job, "candidate")
+        notes = polish_diff(version_data(self.job, "draft"), version_data(self.job, "candidate"))
+        parts = notes[0]["changes"]
+        for part in parts:
+            part.update(problem="措辞", gain="清楚", scope="范围待核", verdict="保留修改",
+                        modality_before="原语气", modality_after="原语气")
+        d = dict(binding_sha256=report["binding_sha256"], items={}, edits=notes)
+        parts[-1]["verdict"] = "待核"
+        self.assertEqual(reconcile(self.job, "candidate", d)["pending"], ["edit.P006"])
+        parts[-1]["modality_after"] = "强调"
+        with self.assertRaisesRegex(ValueError, "语气类型"):
+            reconcile(self.job, "candidate", d)
 
     def test_split_requires_distinct_roles(self):
         self.split("recheck")
