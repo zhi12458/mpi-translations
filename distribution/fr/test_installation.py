@@ -80,7 +80,7 @@ class InstallationTest(unittest.TestCase):
                 self.assertNotEqual(v1, v2)
                 self.assertIn(str(v2 / REL).encode(), entry.read_bytes())
                 self.assertEqual((v1 / "entry.md").read_bytes(), original)
-                self.assertIn("OMP 与 GPT 不锁版本".encode(), entry.read_bytes())
+                self.assertIn("GPT 型号和 OMP 版本不限".encode(), entry.read_bytes())
                 import io
                 from zipfile import ZipFile
                 sys.path.insert(0, str(SOURCE.parents[1] / "distribution/updates"))
