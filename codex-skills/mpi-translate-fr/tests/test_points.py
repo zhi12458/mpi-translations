@@ -105,7 +105,9 @@ class PointWorkflow(unittest.TestCase):
                             job=str(job.resolve()), user_reply="本篇只用纯 C", time="test",
                             reason="用户指定", impact="没有 DeepSeek 复核", explicit_consent=True)
             for bad in (None, dict(approval, explicit_consent=False), dict(approval, job="elsewhere"),
-                        dict(approval, original_sha256="changed"), dict(approval, user_reply="")):
+                        dict(approval, original_sha256="changed"), dict(approval, user_reply=""),
+                        dict(approval, user_reply="繼續。"), dict(approval, user_reply="请继续！"),
+                        dict(approval, user_reply="不同意"), dict(approval, user_reply="Continue.")):
                 with self.assertRaisesRegex(ValueError, "明确同意"):
                     freeze(original, read(p/"blocks.json"), job, profile=profile, approval=bad)
                 self.assertFalse(job.exists())

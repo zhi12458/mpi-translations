@@ -110,6 +110,18 @@ def validate_index(blocks):
             raise ValueError(f"{code} 请核查原文、类型和字段")
 
 
+def usable_reply(reply):
+    # Reject obvious non-consent even when a record was incorrectly flagged as approved.
+    # The operator must still check the exact reply in context before creating a record.
+    if not present(reply):
+        return False
+    words = "".join(c for c in reply.casefold() if c.isalnum())
+    return words not in {
+        "", "繼續", "继续", "請繼續", "请继续", "continue", "pleasecontinue", "goon",
+        "不同意", "拒絕", "拒绝", "no", "non", "不同意變更", "不同意变更",
+    }
+
+
 def freeze(original, blocks, folder, *, transcription=None, profile=None, approval=None):
     validate_index(blocks)
     raw = original.read_bytes()
@@ -126,7 +138,8 @@ def freeze(original, blocks, folder, *, transcription=None, profile=None, approv
                 or approval.get("original_sha256") != snapshot["original_sha256"]
                 or approval.get("job") != str(folder.resolve())
                 or approval.get("explicit_consent") is not True
-                or not all(present(approval.get(k)) for k in ("user_reply", "time", "reason", "impact"))):
+                or not usable_reply(approval.get("user_reply"))
+                or not all(present(approval.get(k)) for k in ("time", "reason", "impact"))):
             raise ValueError("改用纯 C 须先取得本篇明确同意并提供与原稿和任务匹配的记录")
         snapshot["approval"] = approval
     elif approval is not None or profile not in (None, "c-omp-deepseek"):
