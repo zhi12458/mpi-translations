@@ -295,6 +295,16 @@ def check_provider(key):
     return report
 
 
+def reusable_toolkit(path):
+    # Shallow, filtered submodules cannot reliably serve a local git clone.
+    # Let the locked bootstrap fetch just the toolkit when history is shallow.
+    depth = subprocess.run(
+        ["git", "-C", str(path), "rev-parse", "--is-shallow-repository"],
+        capture_output=True, timeout=30,
+    )
+    return path if depth.returncode == 0 and depth.stdout.strip() == b"false" else None
+
+
 def prepare():
     verify()
     subprocess.run([sys.executable, "-E", "-s", "-X", "utf8", "-B",
@@ -338,7 +348,7 @@ def prepare():
                 t1_runtime.verify_repo(previous / "toolkit", lock["translation_toolkit"])
             except (OSError, t1_runtime.StrategyT1Error):
                 continue
-            t1_bootstrap.prepare_repositories(ROOT, lock, previous, previous / "toolkit")
+            t1_bootstrap.prepare_repositories(ROOT, lock, previous, reusable_toolkit(previous / "toolkit"))
             break
         else:
             t1_bootstrap.prepare_repositories(ROOT, lock)

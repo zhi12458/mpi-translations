@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE / "updates"), str(HERE / "app")]
 import mpi_update as flow
 import mpi
+import install
 from test_updates import fixture, Ed25519PrivateKey
 
 
@@ -43,6 +44,18 @@ class EnglishUpdate(unittest.TestCase):
         flow.entry(v).write_text(f"entry {n}")
         self.dest.write_bytes(flow.entry(v).read_bytes())
         return v
+
+    def test_shallow_toolkit_uses_locked_remote(self):
+        path = self.home / "previous version" / "toolkit"
+        with patch.object(install.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = b"true\n"
+            self.assertIsNone(install.reusable_toolkit(path))
+            self.assertEqual(run.call_args.args[0][2], str(path))
+            run.return_value.stdout = b"false\r\n"
+            self.assertEqual(install.reusable_toolkit(path), path)
+            run.return_value.returncode = 128
+            self.assertIsNone(install.reusable_toolkit(path))
 
     def test_start_and_resume(self):
         initial = mpi.start(self.project, self.doc)
