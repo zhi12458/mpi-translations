@@ -18,9 +18,9 @@
 ## 語種流程與證據
 
 - 法語以 MEDIA/blocks.json 為逐段轉錄底稿，另存副本標出題名、標題、列表、表格、引文和目錄關聯。依 references/local.md 以原件、核實後的 blocks、JOB 和 --transcription 實際核對記錄執行 freeze。完整執行 C＋OMP＋DeepSeek，保留 V2/V3、Flash 語義分析、Pro 複核、獨立主譯與潤色、兩份雙語審校、兩份全文盲回譯、雙人復審、兩類讀者及改稿回查。TARGET 指向已核對的 JOB/版本/version.json，從 rows 按原 id 取 fr。避免法語膨脹造成斷句及限定語錯掛。
-- 日語依 references/prepare.md 用 MEDIA/source.docx 作為逐段轉錄，完整納入並標題分級。另綁定原件摘要與 inventory.json，核對段內控制字元。依 references/run.md 使用實際授權、手冊與詞表，完成中文分析、語義拆分、OMP 主譯與潤色、雙盲回譯、獨立審譯、評分、Sakana 與 Codex 盲讀和改稿回查。TARGET 是 versions/版本/target.json。核對助詞、敬體、否定、歧義詞形與首現注音。輔材用 Word 注音，簡報與導圖用〔讀音〕，逐項確認與受審日文相同。
+- 日語依 references/prepare.md 用 MEDIA/source.docx 作為逐段轉錄，完整納入並標題分級。另綁定原件摘要與 inventory.json，核對段內控制字元。依 references/run.md 使用實際授權、手冊與詞表，完成中文分析、語義拆分、Codex 直接主譯與潤色、雙盲回譯、獨立審譯、評分、Sakana 與 Codex 盲讀和改稿回查。TARGET 是 versions/版本/target.json。核對助詞、敬體、否定、歧義詞形與首現注音。輔材用 Word 注音，簡報與導圖用〔讀音〕，逐項確認與受審日文相同。
 - 英語照專項技能執行。導圖沿用 T1-Codex，簡報沿用 PPT 專項。將本輪已審譯文整理成 JSON 陣列，每項保留 blocks.json 的 id、zh，另寫 en，依原順序交給 render。對照原審稿及凍結中文逐段回讀。英語入口規定的檔名與 outputs 驗證仍適用。
-- 記錄實際模型、會話、推理強度及檔案 SHA-256。OMP 和 GPT 按能力核對，不設版本清單。不得改動 DeepSeek 角色或用本地樣本替代真實審校。外發前逐項確認範圍，只傳各角色獲准內容。盲讀和回譯只給目標語與中性編號，不傳對照檔、原圖、講義答案或上下文線索。重大改動須重新譯審。
+- 記錄實際模型、會話、推理強度及檔案 SHA-256。GPT 由 Codex 直接呼叫，OMP 僅用於 DeepSeek，無需在 OMP 登入 OpenAI。OMP 和 GPT 按能力核對，不設版本清單。不得改動 DeepSeek 角色或用本地樣本替代真實審校。外發前逐項確認範圍，只傳各角色獲准內容。盲讀和回譯只給目標語與中性編號，不傳對照檔、原圖、講義答案或上下文線索。重大改動須重新譯審。
 
 ## 各載體驗收
 

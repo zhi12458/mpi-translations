@@ -18,7 +18,7 @@ class InstallationTest(unittest.TestCase):
             home = Path(td) / "新 用户"
             source = Path(td) / "src" / REL
             shutil.copytree(SOURCE, source)
-            for name in ("mpi_refs.py", "mpi_keys.py"):
+            for name in ("mpi_refs.py", "mpi_keys.py", "mpi_deepseek.py"):
                 shared = Path("distribution/app") / name
                 (source.parents[1] / shared).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(SOURCE.parents[1] / shared, source.parents[1] / shared)
@@ -49,6 +49,10 @@ class InstallationTest(unittest.TestCase):
                 self.assertIn(str(v1 / REL).encode(), original)
                 self.assertIn("默认按 C＋OMP＋DeepSeek".encode(), original)
                 text = original.decode()
+                self.assertIn("OMP 仅用于 DeepSeek", text)
+                self.assertIn("由 Codex 直接调用", text)
+                self.assertEqual((v1 / REL / "scripts/mpi_deepseek.py").read_bytes(),
+                                 (SOURCE.parents[1] / "distribution/app/mpi_deepseek.py").read_bytes())
                 self.assertIn("幫我更換 API Key", text)
                 self.assertIn("帮我检查 API Key 是否有效", text)
                 self.assertLess(text.index("mpi_keys.py"), text.index("mpi_update.py"))

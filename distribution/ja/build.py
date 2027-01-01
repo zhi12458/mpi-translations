@@ -20,7 +20,7 @@ def build(dest, channel=None):
     if channel is not None and not re.fullmatch("[0-9a-f]{32}", channel):
         raise ValueError("Invalid Japanese channel ID")
     revision = git("rev-parse", "HEAD").decode().strip()
-    names = ["distribution/updates/mpi_update.py", "distribution/ja/AGENTS.md", "distribution/app/mpi_refs.py", "distribution/app/mpi_keys.py", "LICENSE", "references/workflows/chinese-to-japanese.md"]
+    names = ["distribution/updates/mpi_update.py", "distribution/ja/AGENTS.md", "distribution/app/mpi_refs.py", "distribution/app/mpi_keys.py", "distribution/app/mpi_deepseek.py", "LICENSE", "references/workflows/chinese-to-japanese.md"]
     for name in git("ls-tree", "-r", "--name-only", revision, "--", SKILL).decode().splitlines():
         if re.fullmatch(r"SKILL\.md|agents/openai\.yaml|scripts/[a-z_]+\.py|references/[a-z-]+\.md|"
                         r"assets/(manual-20261225\.docx|glossary-20261226\.xlsx)|"
@@ -39,6 +39,7 @@ def build(dest, channel=None):
                 raw = raw.replace(b"@JA_CHANNEL@", channel.encode())
             target = {**support, "distribution/updates/mpi_update.py": SKILL + "scripts/mpi_update.py",
                       "distribution/ja/AGENTS.md": "AGENTS.md",
+                      "distribution/app/mpi_deepseek.py": SKILL + "scripts/mpi_deepseek.py",
                       "distribution/app/mpi_keys.py": SKILL + "scripts/mpi_keys.py",
                       "distribution/app/mpi_refs.py": SKILL + "scripts/mpi_refs.py"}.get(name, name)
             z.writestr(zipfile.ZipInfo(target), raw, compress_type=zipfile.ZIP_DEFLATED)

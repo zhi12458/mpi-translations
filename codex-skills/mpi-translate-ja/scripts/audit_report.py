@@ -104,6 +104,8 @@ def codex_receipts(root, editions, gaps, *, reading_blocked=False):
         ("译前", "中文拆分及英文对照", root / "codex/split"),
         ("初稿", "日文主译", root / "codex/draft"),
     ]
+    if (root / "codex/polish").exists():
+        sessions.append(("初稿", "日文对照润色", root / "codex/polish"))
     for folder in editions:
         if (folder / "gpt-polish").exists():
             sessions.append((folder.name, "全文日语精修", folder / "gpt-polish"))

@@ -19,6 +19,7 @@ import finish
 import isolated
 import note_check
 import official
+import omp_ja
 import prepare
 import reader_outcomes
 import semantic_report
@@ -69,6 +70,8 @@ class TestLocalFlow(unittest.TestCase):
                 official.request, "build_opener", return_value=SimpleNamespace(open=self.response)
             )
         )
+        stack.enter_context(patch.object(omp_ja, "runtime", return_value=("omp", "future")))
+        stack.enter_context(patch.object(omp_ja, "deepseek", side_effect=self.deepseek))
         stack.enter_context(patch.object(isolated, "subprocess", SimpleNamespace(run=self.codex)))
         stack.enter_context(redirect_stdout(io.StringIO()))
         root = self.root = Path(stack.enter_context(TemporaryDirectory()))
@@ -104,7 +107,14 @@ class TestLocalFlow(unittest.TestCase):
                 workflow.run_round(self.root, "v1", *OPTIONS)
         self.assertFalse(list((self.root / "calls").glob("*/receipt.json")))
 
+    def deepseek(self, exe, key, model, effort, prompt):
+        self.assertEqual(key, "mock-only")
+        (role,) = [r for r, text in stages.INSTRUCTIONS.items() if text in prompt]
+        self.assertEqual(("deepseek", model, effort), official.ROLES[role])
+        return self.reply(role, prompt), "omp-" + role, {}
+
     def response(self, request, timeout):
+        self.assertEqual(request.full_url, official.ENDPOINTS["sakana"])
         body = json.loads(request.data)
         prompt = body["messages"][0]["content"]
         (role,) = [key for key, instruction in stages.INSTRUCTIONS.items()
@@ -118,10 +128,13 @@ class TestLocalFlow(unittest.TestCase):
         answer = Path(cmd[cmd.index("-o") + 1])
         role = answer.parent.name
         answer.write_bytes(encode(self.reply(role, input.decode("utf-8"))))
-        print(json.dumps(dict(type="thread.started", thread_id="mock-" + role)), file=stdout)
+        print(json.dumps(dict(type="thread.started", thread_id=getattr(self, "fixed_session", "mock-" + role))), file=stdout)
         print(json.dumps(dict(type="turn.completed")), file=stdout)
 
     def reply(self, role, prompt):
+        if role == "polish":
+            self.assertIn(encode(dict(rows=[dict(id=k, ja=t) for k,t in zip(IDS,JA)], ruby_terms=[], notes=[])).decode(), prompt)
+            return json.loads(prompt.splitlines()[-1])
         data = json.loads(prompt.splitlines()[-1])
         self.assertNotIn(EXCLUDED, prompt)
         self.assertEqual(EN in prompt, role in ("split", "draft"))
@@ -254,15 +267,23 @@ class TestLocalFlow(unittest.TestCase):
             return dict(rows=rows, decisions=[])
         self.fail(role)
 
-    def test_omp_handoff(self):
-        import omp_ja
-        output = dict(rows=[dict(id=k, ja=t) for k,t in zip(IDS,JA)], ruby_terms=[], notes=[])
-        with patch.object(omp_ja, "translate", return_value=output) as call:
-            rows = self.translate("omp")
-            self.assertEqual([x["ja"] for x in rows], JA)
-            self.assertEqual(call.call_args.args[-1], IDS)
+    def test_shared_codex_session_rejected(self):
+        self.fixed_session = "reused"
+        with self.assertRaisesRegex(ValueError, "会话重复"):
+            self.translate()
 
-    def translate(self, writer='direct'):
+    def test_codex_draft_polish_and_omp_review(self):
+        rows = self.translate()
+        self.assertEqual([x["ja"] for x in rows], JA)
+        for role in ("draft", "polish"):
+            receipt = load(self.root / "codex" / role / "receipt.json")
+            self.assertEqual(receipt["identity"], "mock-" + role)
+            self.assertEqual(receipt["requested_model"], OPTIONS[0])
+        self.assertFalse((self.root / "omp").exists())
+        for path in (self.root / "calls").glob("deepseek-*/receipt.json"):
+            self.assertEqual(load(path)["runtime"], "omp")
+
+    def translate(self):
         root = self.root
         for role in ("analysis", "explain", "challenge"):
             stages.preflight(root, role)
@@ -270,7 +291,7 @@ class TestLocalFlow(unittest.TestCase):
         workflow.validator(root, "draft")
         stages.preflight(root, "segment-review")
         semantics.close_review(root)
-        return workflow.assemble(root, workflow.draft(root, *OPTIONS, writer=writer))
+        return workflow.assemble(root, workflow.draft(root, *OPTIONS))
 
     def review(self):
         root, v = self.root, self.root / "versions/v1"

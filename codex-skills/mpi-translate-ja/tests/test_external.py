@@ -54,9 +54,10 @@ class Audit(unittest.TestCase):
             o.reserve(self.r, "sakana", "general", "d")
 
     @patch.object(o, "secret", return_value="mock")
-    @patch.object(o.request, "build_opener")
-    def test_stop_retry_cache(self, op, secret):
-        op.return_value.open.side_effect = [FakeStream(False), FakeStream()]
+    @patch.object(o.omp_ja, "runtime", return_value=("omp", "future"))
+    @patch.object(o.omp_ja, "deepseek")
+    def test_stop_retry_cache(self, op, runtime, secret):
+        op.side_effect = [RuntimeError("Incomplete provider response"), ({"rows": [1]}, "s1", {})]
 
         def run(retry=False):
             return o.call(self.r, "analysis", "mock", lambda x: None, retry)
@@ -66,8 +67,14 @@ class Audit(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             run()
         self.assertEqual(run(True), run())
-        self.assertEqual(op.return_value.open.call_count, 2)
+        self.assertEqual(op.call_count, 2)
         self.assertEqual(len(list((self.r / "calls").glob("*/receipt.json"))), 2)
+
+    def test_sakana_stop(self):
+        with FakeStream(False, "sakana-namazu") as lines, self.assertRaises(RuntimeError):
+            o.stream_body(lines, self.r, {})
+        with FakeStream(True, "sakana-namazu") as lines:
+            self.assertEqual(o.stream_body(lines, self.r, {}), {"rows": [1]})
 
     def test_role_payload_and_corrections(self):
         rows = [

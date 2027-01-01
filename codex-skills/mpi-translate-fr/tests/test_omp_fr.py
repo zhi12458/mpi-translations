@@ -8,13 +8,14 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import omp_fr
+import mpi_deepseek
 
 
 class OmpAvailability(unittest.TestCase):
     def test_compatible_versions(self):
-        help_output = " ".join((*omp_fr.FLAGS, "--print", "--mode", "--model", "--thinking"))
+        help_output = " ".join((*mpi_deepseek.FLAGS, "--print", "--mode", "--model", "--thinking"))
         for version in (b"omp/old", b"omp/new"):
-            with patch.object(omp_fr.subprocess, "check_output", side_effect=[version, help_output.encode()]):
+            with patch.object(mpi_deepseek.subprocess, "check_output", side_effect=[version, help_output.encode()]):
                 self.assertEqual(omp_fr.check("test"), version.decode())
 
     def test_unverified_binary_never_runs(self):

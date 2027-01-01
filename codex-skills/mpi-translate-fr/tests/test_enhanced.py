@@ -1,6 +1,7 @@
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -40,12 +41,12 @@ class EnhancedFrenchTests(unittest.TestCase):
         write(path / "response.json", self.translation if not v else output)
         identity = dict(provider="deepseek" if ds else "openai", mode="simulation", session=name,
                         model="deepseek-v4-pro" if ds else "gpt-6.3-astra", effort="max" if ds else "medium",
-                        settings={"runtime": runtime or ("direct" if ds else "codex")})
+                        settings={"runtime": runtime or ("omp" if ds else "codex")})
         record(self.job, path, identity, v)
 
     def test_version_independent_roles(self):
         from review_fr import check_runtime
-        for role, runtime in (("draft", "omp"), ("polish", "omp"), ("back", "codex"),
+        for role, runtime in (("draft", "codex"), ("polish", "codex"), ("back", "codex"),
                               ("recheck", "codex"), ("general", "codex")):
             for model, effort in (("gpt-next", "high"), ("another-openai-id", "low")):
                 identity = dict(provider="openai", model=model, effort=effort,
@@ -59,11 +60,40 @@ class EnhancedFrenchTests(unittest.TestCase):
             check_runtime(self.job, "source", dict(provider="deepseek", model="other",
                           effort="high", settings={"runtime": "direct"}))
 
+    def test_deepseek_only_approved_bound_packets(self):
+        from review_fr import send_deepseek
+        import omp_fr
+        import credentials_fr
+        with patch.object(omp_fr, "runtime", return_value=("omp", "future")), patch.object(
+                credentials_fr, "lookup", return_value="fixture"), patch.object(omp_fr, "deepseek") as call:
+            for role in ("source", "source_check", "ds_back", "ds_bilingual", "draft"):
+                d = self.job / "requests" / role
+                v = "v1" if role.startswith("ds_") else None
+                packet(self.job, role, d, v)
+                (d / "instruction.txt").write_text("fixture", encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    send_deepseek(self.job, d, v)
+                before = call.call_count
+                if role == "draft":
+                    with self.assertRaises(ValueError):
+                        send_deepseek(self.job, d, confirmed=True)
+                    self.assertEqual(call.call_count, before)
+                    continue
+                result = dict(texte=[r[3] for r in SAMPLE]) if role == "ds_back" else dict(coverage=self.ids, issues=[])
+                call.return_value = result, "test-" + role, {}
+                send_deepseek(self.job, d, v, confirmed=True)
+                identity = read(d / "receipt.json")["identity"]
+                self.assertEqual((identity["provider"], identity["settings"]["runtime"]), ("deepseek", "omp"))
+                self.assertEqual(identity["model"], "deepseek-flash" if role == "source" else "deepseek-v4-pro")
+                with self.assertRaises(ValueError):
+                    send_deepseek(self.job, d, v, confirmed=True)
+                self.assertEqual(call.call_count, before + 1)
+
     def test_no_fallback(self):
         with self.assertRaisesRegex(ValueError, "执行方式"):
-            self.seal("draft", "codex")
+            self.seal("draft", "omp")
         with self.assertRaisesRegex(ValueError, "执行方式"):
-            self.seal("ds_back", "omp")
+            self.seal("ds_back", "direct")
 
     def test_blind_panel(self):
         for name in ("bilingual", "recheck", "second", "ds_bilingual", "back"):

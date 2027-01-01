@@ -1,6 +1,6 @@
 請在這台 Mac 或 Windows 電腦安裝或升級 MPI 中譯英技能 $mpi-translate 自動更新正式版。保留舊版、原稿、譯稿、密鑰及其他技能。同名入口若經手動修改，先停止並保留原件。
 
-請準備 Python 3.12、Git、Codex CLI、支援 Djot 的 Pandoc、LibreOffice 和中英文字型。沿用相容的 OMP，缺少時由安裝器處理。GPT 使用目前 Codex 對話選定的模型與支援的推理強度。OMP 和 GPT 都不鎖版本。
+請準備 Python 3.12、Git、Codex CLI、支援 Djot 的 Pandoc、LibreOffice 和中英文字型。沿用相容的 OMP，缺少時由安裝器處理。所有 GPT 角色都由 Codex 直接使用目前選定的模型與支援的推理強度。OMP 僅用於 DeepSeek，無需在 OMP 登入或授權 OpenAI，請勿向 OMP 提供 OpenAI 金鑰。GPT 型號和 OMP 版本不限，只檢查所需功能。
 
 在全新暫存目錄用 HTTPS 下載為 mpi_setup.py，無需登入 GitHub。
 @URL@

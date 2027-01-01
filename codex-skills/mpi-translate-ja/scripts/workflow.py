@@ -70,7 +70,7 @@ def relation_hints(units, approved):
     return result
 
 
-def draft(root, model, effort, genre, audience, attempt="draft", *, writer="omp"):
+def draft(root, model, effort, genre, audience):
     src, analysis, decisions = ready(root)
     validator(root, "review")
     overview = load(root / "work/approved.json")
@@ -112,14 +112,27 @@ relations 按分界从1编号。逐项对回 protect 和 constraint，以原句�
             "rows": data,
         }
     ).decode()
-    if writer == "omp":
-        from omp_ja import translate
-        if (root / "codex/draft").exists():
-            raise ValueError("本任务已有直接主译记录，不能混用 OMP")
-        return translate(root, prompt, model, effort, [r["id"] for r in data])
-    if writer != "direct" or (root / "omp").exists():
-        raise ValueError("不可在同一任务内切换主译方式")
-    return isolated(root / "codex" / attempt, "Japanese draft", prompt, model, effort)
+    if (root / "omp").exists():
+        raise ValueError("旧版 OMP 主译记录不可与新版混用，请保留原任务")
+    ids = [row["id"] for row in data]
+    sessions = set()
+
+    def write_turn(name, request):
+        folder = root / "codex" / name
+        result = isolated(folder, "Japanese " + name, request, model, effort)
+        session = load(folder / "receipt.json")["identity"]
+        rows = result["rows"]
+        if (not session or session in sessions or [r["id"] for r in rows] != ids
+                or not all(isinstance(r.get("ja"), str) and r["ja"].strip() for r in rows)
+                or not isinstance(result.get("ruby_terms"), list) or not isinstance(result.get("notes"), list)):
+            raise ValueError("Codex 会话重复、译稿缺段、乱序或格式错误")
+        sessions.add(session)
+        return result
+
+    initial = write_turn("draft", prompt)
+    return write_turn("polish", prompt + "\n请独立对照中文润色以下初译。先核法义、增漏、主体、范围与语气，"
+                      "再整篇连读，精简日语、消除翻译腔。保留原意、术语与段号，不增加解说。"
+                      "依上文同一 JSON 格式交完整终稿，保留待审问题。\n" + encode(initial).decode())
 
 
 def assemble(root, output, bases=None):
@@ -309,7 +322,6 @@ def main():
     p.add_argument("--genre", default="开示")
     p.add_argument("--audience", default="普通日本读者，兼顾佛法学习者")
     p.add_argument("--english", type=Path)
-    p.add_argument("--writer", choices=("omp", "direct"), default="omp")
     p.add_argument("--version", default="v1")
     p.add_argument("--previous")
     p.add_argument("--only", nargs="+")
@@ -323,7 +335,7 @@ def main():
         close_review(root)
         validator(root, "review")
     elif a.stage == "draft":
-        data = draft(root, a.model, a.effort, a.genre, a.audience, writer=a.writer)
+        data = draft(root, a.model, a.effort, a.genre, a.audience)
         rows = assemble(root, data)
         dest = root / "versions" / a.version / "target.json"
         if dest.exists() and load(dest) != rows:

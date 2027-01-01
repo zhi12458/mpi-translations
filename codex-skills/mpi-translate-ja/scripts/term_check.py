@@ -238,7 +238,7 @@ def revision_notes(root, previous, version, prior, rows):
 
 def draft_questions(root, rows):
     notes = []
-    for name in ("codex/draft", "omp/draft", "omp/polish"):
+    for name in ("codex/draft", "codex/polish", "omp/draft", "omp/polish"):
         path = root / name / "output.json"
         if path.is_file():
             notes.extend(json.loads(path.read_bytes()).get("notes", []))

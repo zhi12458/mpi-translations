@@ -33,6 +33,8 @@ def check(tmp):
         first = install(home, payload, digest, with_omp=os.environ.get('MPI_TEST_OMP') == '1')
         text = dest.read_text(encoding="utf-8")
         assert "C＋OMP＋DeepSeek" in text
+        assert "OMP 仅用于 DeepSeek" in text and "由 Codex 直接调用" in text
+        assert (first / SKILL / "scripts/mpi_deepseek.py").read_bytes() == (ROOT / "distribution/app/mpi_deepseek.py").read_bytes()
         assert "幫我更換 API Key" in text and "帮我检查 API Key 是否有效" in text
         assert text.index("mpi_keys.py") < text.index("mpi_update.py")
         assert "ja PROVIDER" in text and "deepseek 或 sakana" in text

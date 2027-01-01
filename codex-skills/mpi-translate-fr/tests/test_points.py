@@ -123,7 +123,7 @@ class PointWorkflow(unittest.TestCase):
             ds = name.startswith("ds_")
             record(job,path,dict(provider="deepseek" if ds else "openai",mode="simulation",session=name,
                 model="deepseek-v4-pro" if ds else "gpt-6.3-astra",effort="max" if ds else "medium",
-                settings=dict(runtime="direct" if ds else "codex")),"trial")
+                settings=dict(runtime="omp" if ds else "codex")),"trial")
         first = reconcile(job,"trial")
         self.assertEqual(first["pending"],["point.pair"])
         d = dict(binding_sha256=first["binding_sha256"],items={},back_checks=dict.fromkeys(ids,"模拟"))

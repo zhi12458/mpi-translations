@@ -2,6 +2,8 @@
 
 安装后新开 Codex 对话，选中中文原稿，再复制下方需要的一段。已有任务可选中整个任务目录。日常新译用第一条即可。
 
+所有 GPT 角色由 Codex 直接调用本次选定的模型，初译与润色各用独立会话。OMP 仅用于 DeepSeek，无需在 OMP 登录或授权 OpenAI，也不要向 OMP 提供 OpenAI 密钥。GPT 型号和 OMP 版本不限，按所需功能检查。Sakana 独立直连。
+
 首次外发前，Codex 会说明本篇发送的内容、用途及 DeepSeek 和 Sakana 各自的请求次数上限。没有授权时只在本机准备资料。密钥只在系统密码框输入。
 
 检查或更换密钥无需附稿。新开对话说「帮我更换 API Key」或「帮我检查 API Key 是否有效」，选日语组的 DeepSeek 或 Sakana。详见[密钥管理](README.md#检查或更换-api-key)。

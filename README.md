@@ -2,9 +2,9 @@
 
 [日语安装说明](distribution/ja/README.md) · [日译提示词](distribution/ja/usage.md) · [安装法语技能](#法语一键安装) · [日常提示词](#日常提示词) · [全部技能](#技能索引) · [术语库与标准](#术语库与标准) · [授权范围](#授权范围)
 
-**中译法支持 Windows 和 macOS。** 已登录 Codex 的用户可以直接复制下方提示词。下载公开资料无需 GitHub 账号。默认流程为 **C＋OMP＋DeepSeek**。OMP 分别启动两次独立的 Codex 初译和润色会话。DeepSeek 分析和复核中文，再与 Codex 各自审校、盲回译。Codex 另做两次独立复审和两类法语试读。默认不调用 MITRA。
+**中译法支持 Windows 和 macOS。** 已登录 Codex 的用户可以直接复制下方提示词。下载公开资料无需 GitHub 账号。默认流程为 **C＋OMP＋DeepSeek**。所有 GPT 角色由 Codex 直接调用本次选定的模型，初译与润色各用独立会话。OMP 仅用于 DeepSeek，无需在 OMP 登录或授权 OpenAI，也不要向 OMP 提供 OpenAI 密钥。GPT 型号和 OMP 版本不限，按所需功能检查。DeepSeek 分析和复核中文，再与 Codex 各自审校、盲回译。Codex 另做两次独立复审和两类法语试读。默认不调用 MITRA。
 
-**中译日** 使用独立的 `$mpi-translate-ja` 技能。通过专用链接安装，随包提供[日语组审定手册](codex-skills/mpi-translate-ja/assets/manual-20261225.docx)及[中日术语与读音表](codex-skills/mpi-translate-ja/assets/glossary-20261226.xlsx)。公开副本已移除作者信息和本机路径。新译默认 C＋OMP＋DeepSeek，主译与润色由 OMP 分别执行，Codex、DeepSeek 和 Sakana 独立复核与试读。见[日译安装说明](distribution/ja/README.md)。
+**中译日** 使用独立的 `$mpi-translate-ja` 技能。通过专用链接安装，随包提供[日语组审定手册](codex-skills/mpi-translate-ja/assets/manual-20261225.docx)及[中日术语与读音表](codex-skills/mpi-translate-ja/assets/glossary-20261226.xlsx)。公开副本已移除作者信息和本机路径。新译默认 C＋OMP＋DeepSeek，主译与润色由 Codex 直接执行，OMP 仅用于 DeepSeek，Codex、DeepSeek 和 Sakana 独立复核与试读。见[日译安装说明](distribution/ja/README.md)。
 
 中译法、中译日安装新版后，新任务自动检查[签名正式版](distribution/updates/README.md)，续做沿用原任务版本。
 
@@ -17,6 +17,7 @@
 请读取 https://raw.githubusercontent.com/zhi12458/mpi-translations/main/README.md 的“法语一键安装”，
 按其中“供 Codex 执行”的步骤，自动识别 Windows 或 Mac，准备依赖，校验并运行安装器。
 安装 mpi-translate-fr、V2 标准和 V3 术语库，保留已有配置及其他技能。
+所有 GPT 角色由 Codex 直接调用本次选定的模型，初译与润色各用独立会话。OMP 仅用于 DeepSeek，无需在 OMP 登录或授权 OpenAI，也不要向 OMP 提供 OpenAI 密钥。GPT 型号和 OMP 版本不限，按所需功能检查。
 请直接完成操作，只在系统需要授权时提醒我。
 用模拟短文生成三份 Word 样稿，检查中文、法文排版和独立会话能力。
 告诉我样稿位置、通过的检查和未验证项。不要拿私人稿件做测试。
@@ -25,9 +26,9 @@
 **供 Codex 执行**
 
 1. 检查 Git 和 Python 3.12（含 venv、pip）。优先用现有工具或 Codex 自带解释器，缺少时用官方来源或系统包管理器补齐，不替换系统默认 Python。使用能运行本地命令的 Codex 客户端。
-2. 在全新临时目录用 HTTPS 按原始字节下载 [install_fr.py](https://raw.githubusercontent.com/zhi12458/mpi-translations/main/install_fr.py)，核对 SHA-256 为 `95e104a9244dc9bff0061000f93fb2106f1d51ba99f6b07866271ea6b1ed5586`。不符则停止，刷新主分支说明核实版本。用 Python 3.12 运行 `-I -X utf8 -B install_fr.py --configure`。安装器会从公开主分支稀疏下载法语目录，校验两份资料，建立虚拟环境，运行回归测试及离线演练。无需子模块，无需克隆书稿和译稿。
+2. 在全新临时目录用 HTTPS 按原始字节下载 [install_fr.py](https://raw.githubusercontent.com/zhi12458/mpi-translations/main/install_fr.py)，核对 SHA-256 为 `9a2f66c16710cd97fe62aae364d237ded532d27007f59912fd46db81035aafce`。不符则停止，刷新主分支说明核实版本。用 Python 3.12 运行 `-I -X utf8 -B install_fr.py --configure`。安装器会从公开主分支稀疏下载法语目录，校验两份资料，建立虚拟环境，运行回归测试及离线演练。无需子模块，无需克隆书稿和译稿。
 3. 从输出定位“交付样例”。用可用的 Word 或 LibreOffice 渲染三稿，逐页核对中文、法语重音、页眉、分页和编号。缺字按[字体检查](codex-skills/mpi-translate-fr/references/word.md)处理。无渲染器时先尝试 Codex 自带工具，仍不可用须明确报告。核对会话是否支持不继承历史的独立角色，不能把 CLI 参数探测当成真实译审通过。
-4. 默认检查 OMP 功能，沿用兼容版本。未找到时按系统和架构下载 Oh My Pi 官方最新稳定版，核对 SHA-256 后安装在用户目录 `.mpi-fr/bin`。不固定 OMP、GPT 版本或推理强度。核对 Codex 与 OMP 登录及模型权限，DeepSeek 凭据保留在本机。已有 DEEPSEEK_API_KEY 或法语组系统凭据时自动沿用。缺少时在本机密码框输入 DeepSeek API Key，保存到 macOS 钥匙串或 Windows 凭据管理器。可自行购买或联系多语言中心申请。不要发到聊天或写入命令。取消后保留安装，下次需要时再设置。后台自动升级不弹窗。明确要求纯 C 时去掉 `--configure` 并加 `--without-omp`。安装和离线演练不发送稿件，也不调用付费模型。
+4. 默认检查 OMP 功能，沿用兼容版本。未找到时按系统和架构下载 Oh My Pi 官方最新稳定版，核对 SHA-256 后安装在用户目录 `.mpi-fr/bin`。不固定 OMP、GPT 版本或推理强度。GPT 只核对 Codex 的登录和模型权限，OMP 只用于 DeepSeek，无需 OpenAI 登录或授权。DeepSeek 凭据保留在本机。已有 DEEPSEEK_API_KEY 或法语组系统凭据时自动沿用。缺少时在本机密码框输入 DeepSeek API Key，保存到 macOS 钥匙串或 Windows 凭据管理器。可自行购买或联系多语言中心申请。不要发到聊天或写入命令。取消后保留安装，下次需要时再设置。后台自动升级不弹窗。明确要求纯 C 时去掉 `--configure` 并加 `--without-omp`。安装和离线演练不发送稿件，也不调用付费模型。
 5. 告知用户新开对话使用 `$mpi-translate-fr`。若暂未发现，重启 Codex 后查看用户目录下的 `.agents/skills/mpi-translate-fr/SKILL.md`。与另一来源的同名技能冲突时保留原件，并报告位置。
 
 程序和样稿位于用户目录的 `.mpi-fr`。同版重装复用环境并生成新样稿。旧版无需卸载。升级先验证再切换入口，失败保留原入口。旧版目录保留，必要时可用已核实旧版的 `entry.md` 恢复本安装器管理的入口。私人文件和译审记录请放在自己的工作目录。

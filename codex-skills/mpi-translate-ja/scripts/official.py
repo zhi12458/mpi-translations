@@ -9,9 +9,9 @@ from pathlib import Path
 from urllib import error, request
 
 from credentials_ja import lookup
+import omp_ja
 
 ENDPOINTS = {
-    "deepseek": "https://api.deepseek.com/chat/completions",
     "sakana": "https://api.sakana.ai/v1/chat/completions",
 }
 ROLES = {
@@ -210,22 +210,12 @@ def stream_body(lines, path, receipt):
 
 def payload_for(role, prompt):
     _, model, effort = ROLES[role]
-    body = {
-        "model": model,
-        "messages": [{"role": "user", "content": prompt}],
-        "stream": True,
-        "stream_options": {"include_usage": True},
-        "max_tokens": 32768,
-    }
+    body = {"model": model, "messages": [{"role": "user", "content": prompt}]}
     if effort:
-        body.update(
-            thinking={"type": "enabled"},
-            reasoning_effort=effort,
-            max_tokens=393216,
-            response_format={"type": "json_object"},
-        )
+        body.update(runtime="omp", reasoning_effort=effort)
     else:
-        body["temperature"] = 0
+        body.update(stream=True, stream_options={"include_usage": True},
+                    max_tokens=32768, temperature=0)
     return encode(body)
 
 
@@ -239,16 +229,23 @@ def call(root, role, prompt, validate, retry=False):
         validate(result)
         return path, result
     receipt = load(path / "receipt.json")
-    receipt.update(requested_model=model, effort=effort, endpoint=ENDPOINTS[provider])
+    receipt.update(requested_model=model, effort=effort)
     try:
         (path / "request.json").write_bytes(payload)
-        req = request.Request(
-            ENDPOINTS[provider],
-            data=payload,
-            headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
-        )
-        with request.build_opener(NoRedirect).open(req, timeout=900) as response:
-            result = stream_body(response, path, receipt)
+        if provider == "deepseek":
+            exe, version = omp_ja.runtime()
+            receipt.update(runtime="omp", omp_version=version)
+            result, session, usage = omp_ja.deepseek(exe, key, model, effort, prompt)
+            receipt.update(id=session, model=model, usage=usage, finish_reason="stop")
+            (path / "answer.txt").write_bytes(encode(result))
+        else:
+            receipt.update(runtime="direct", endpoint=ENDPOINTS[provider])
+            req = request.Request(
+                ENDPOINTS[provider], data=payload,
+                headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+            )
+            with request.build_opener(NoRedirect).open(req, timeout=900) as response:
+                result = stream_body(response, path, receipt)
         if receipt["model"] != model:
             raise ValueError("Returned model differs from requested model")
         validate(result)

@@ -32,7 +32,7 @@ def package_files(src):
     if not license_file.is_file():
         license_file = src / "LICENSE"
     yield Path("LICENSE"), license_file.read_bytes()
-    for name in ("mpi_refs.py", "mpi_keys.py"):
+    for name in ("mpi_refs.py", "mpi_keys.py", "mpi_deepseek.py"):
         shared = src.parents[1] / "distribution/app" / name
         if shared.is_file():
             yield Path("scripts") / name, shared.read_bytes()
@@ -83,10 +83,10 @@ def entry(version):
 续做追加 --resume。将 RUN 换为实际任务目录。只使用返回的 entry、skill 和 python 路径。若入口不同，立即读取返回的 entry.md 并按其完整流程继续本篇，无需重开对话，不重复检查。更新失败 fallback 时明确提醒并沿用已验证旧版。legacy 表示升级前已有任务，按原记录找到保留的旧版本，不联网更换；无法确认时先核实。不得删除或改写本篇流程记录。未通过版本核验时暂停。更新检查不发送正文、凭据或工作目录。
 
 请先完整读取 `{sk / 'SKILL.md'}` 与其 references/local.md，默认按 C＋OMP＋DeepSeek 执行。仅在用户明确指定纯 C 时采用纯 C。
-OMP 与 GPT 不锁版本。运行 SK/scripts/omp_fr.py 获取实际路径。先核实所需模型、OMP、外发授权及额度，缺项时说明并保留进度，不自动降级。
+所有 GPT 角色由 Codex 直接调用本次选定的模型，初译与润色各用独立会话。OMP 仅用于 DeepSeek，无需在 OMP 登录或授权 OpenAI，也不要向 OMP 提供 OpenAI 密钥。GPT 型号和 OMP 版本不限，按所需功能检查。使用 DeepSeek 前运行 SK/scripts/omp_fr.py 获取实际路径。先核实所需模型、OMP、外发授权及额度，缺项时说明并保留进度，不自动降级。
 此版本的项目根目录为 `{version}`。操作命令中 PY 使用 `{version / 'env' / PYTHON}`，
 SK 使用 `{sk}`。先以该解释器加 -X utf8 -B 运行 SK/scripts/check_install.py。
-需要 DeepSeek 时用上述 PY 运行 `-I -X utf8 -B SK/scripts/credentials_fr.py --configure`，已有配置不弹窗。只在系统密码框输入，禁止在对话或命令中索取密钥。取消则保留进度，待补齐后继续。按 references/local.md 在直连程序内调用 credentials_fr.lookup()，不输出密钥。
+需要 DeepSeek 时用上述 PY 运行 `-I -X utf8 -B SK/scripts/credentials_fr.py --configure`，已有配置不弹窗。只在系统密码框输入，禁止在对话或命令中索取密钥。取消则保留进度，待补齐后继续。按 references/local.md 执行 workflow.py deepseek，不输出密钥。
 课程辅材、PPT、PPTX、XMind 先读 SK/references/formats.md 并按载体交付。新任务在定版前，用 PY 执行 SK/scripts/mpi_refs.py fr RUN SK/assets，RUN 为新工作目录，JOB 为 RUN/work。
 手册和术语一律使用返回目录的文件，terms.md 示例的 V3 和 HASH 改用该目录的工作簿及 version.json 对应的 SHA-256。
 手册更新时分别记录翻译手册与本机评分底本的摘要。续做时用相同命令核对 RUN/mpi-references，不会联网。无快照的历史任务使用原记录，禁止改绑。

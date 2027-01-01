@@ -6,27 +6,15 @@ from pathlib import Path
 import platform
 import re
 import shutil
-import subprocess
+import sys
 import tempfile
 from urllib.request import urlopen
 
 
-FLAGS = ("--no-tools", "--no-session", "--no-context-files", "--no-skills",
-         "--no-extensions", "--no-rules", "--no-title", "--offline")
-
-
-def check(exe):
-    with tempfile.TemporaryDirectory() as tmp:
-        def query(option):
-            return subprocess.check_output([str(exe), option], cwd=tmp, timeout=45,
-                                           stderr=subprocess.DEVNULL).decode("utf-8", "replace")
-        version = query("--version").strip()
-        help_text = query("--help")
-    missing = [s for s in (*FLAGS, "--mode", "--model", "--thinking", "--print")
-               if s not in help_text]
-    if missing or not version:
-        raise ValueError("OMP 缺少必要功能，请更新 Oh My Pi " + ", ".join(missing))
-    return version
+# The installer ships the shared module alongside this file.
+if not Path(__file__).with_name("mpi_deepseek.py").is_file():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "distribution/app"))
+from mpi_deepseek import check, deepseek
 
 
 def download(destination):

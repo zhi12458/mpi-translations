@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import subprocess
 import shutil
 import tempfile
@@ -11,6 +12,8 @@ from official import load, save, sha, stamp
 
 
 def isolated(folder, role, prompt, model, effort, timeout=3600):
+    if not model.strip() or not effort.strip():
+        raise ValueError("Specify the selected Codex model and supported effort")
     folder = Path(folder).resolve()
     record = folder / "receipt.json"
     source = prompt.encode()
@@ -19,6 +22,8 @@ def isolated(folder, role, prompt, model, effort, timeout=3600):
         if (
             previous["status"] == "complete"
             and previous["role"] == role
+            and previous.get("identity")
+            and previous.get("reported_model") in (None, model)
             and previous["requested_model"] == model
             and previous["effort"] == effort
             and previous["prompt_sha256"] == sha(source)
@@ -71,6 +76,8 @@ def isolated(folder, role, prompt, model, effort, timeout=3600):
                 subprocess.run(
                     cmd,
                     input=source,
+                    env={k: v for k, v in os.environ.items()
+                         if k.upper() not in ("DEEPSEEK_API_KEY", "SAKANA_API_KEY")},
                     stdout=out,
                     stderr=err,
                     cwd=tmp,
@@ -103,6 +110,8 @@ def isolated(folder, role, prompt, model, effort, timeout=3600):
             tool_calls=tools,
             reported_model=next((e["model"] for e in events if e.get("model")), None),
         )
+        if not identity or receipt["reported_model"] not in (None, model):
+            raise RuntimeError("Missing Codex session or unexpected model")
         if tools or any(e.get("type") == "turn.failed" for e in events):
             raise RuntimeError("Isolation or completion failure")
         text = (folder / "answer.txt").read_text(encoding="utf-8").strip()

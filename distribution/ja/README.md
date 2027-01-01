@@ -4,7 +4,7 @@
 
 ## 安装内容
 
-新译默认 C＋OMP＋DeepSeek。安装提示词使用 `--with-omp --configure`，保留已有兼容 Oh My Pi，缺少时校验并下载与平台匹配的官方稳定版。OMP 与 GPT 不锁版本。登录、模型权限及真实译审须另验。旧任务按原主译路径继续。
+新译默认 C＋OMP＋DeepSeek。安装提示词使用 `--with-omp --configure`，保留已有兼容 Oh My Pi，缺少时校验并下载与平台匹配的官方稳定版。所有 GPT 角色由 Codex 直接调用本次选定的模型，初译与润色各用独立会话。OMP 仅用于 DeepSeek，无需在 OMP 登录或授权 OpenAI，也不要向 OMP 提供 OpenAI 密钥。GPT 型号和 OMP 版本不限，按所需功能检查。Sakana 保持直连。旧任务保留原记录，若原路径要求 OMP 调用 GPT，暂停并说明，勿自动续跑或改写凭据。
 
 - 安装器从同一 Git 提交打包日译规则、手册、术语表及校验器，下载一次即可获取匹配的版本。专用链接不公开列出，收到链接的人都可以下载和转发。
 - 入口位于用户目录的 `.agents/skills/mpi-translate-ja/SKILL.md`。程序在 `.mpi-ja/v-*`，离线样稿在 `.mpi-ja/demo-*/样稿`。可用入口指明的 Python 运行技能下的 `scripts/credentials_ja.py --configure` 补充缺失密钥。系统凭据服务名为 `mpi-ja-deepseek` 和 `mpi-ja-sakana`。已有环境变量优先，旧项目路径参见[运行说明](../../codex-skills/mpi-translate-ja/references/run.md)。

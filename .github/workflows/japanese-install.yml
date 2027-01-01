@@ -5,6 +5,7 @@ on:
     paths:
       - distribution/app/.gitattributes
       - distribution/app/mpi_keys.py
+      - distribution/app/mpi_deepseek.py
       - distribution/formats/**
       - distribution/updates/**
       - codex-skills/mpi-translate-ja/**

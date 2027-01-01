@@ -1,4 +1,4 @@
-"""Local MPI Chinese-to-French tools. No remote calls, model emulation or release."""
+"""MPI Chinese-to-French tools. Only the confirmed deepseek command sends a packet."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,7 @@ from pathlib import Path
 from comparison_fr import calibrate, pairs, polish_changes, polish_diff, reader_panel
 from feedback_fr import feedback
 from panel_fr import reconcile
-from review_fr import EXTRA, ROLES, audit, bind, packet, record, with_back
+from review_fr import EXTRA, ROLES, audit, bind, packet, record, send_deepseek, with_back
 from source_fr import analysis_units, digest, freeze, frozen, index, read
 from word_fr import export_docs, verify_docs
 
@@ -22,6 +22,7 @@ def main():
         "pairs": "manifest", "calibrate": "manifest",
         "index": "original", "freeze": "original blocks job", "analysis": "job",
         "bind": "job version translation", "packet": "job role directory",
+        "deepseek": "job directory",
         "record": "job directory identity", "audit": "job", "export": "job version back folder",
         "verify": "job version back folder",
         "reconcile": "job version",
@@ -40,7 +41,9 @@ def main():
         if command == "freeze":
             p.add_argument("--profile", choices=("c-omp-deepseek", "c"), default="c-omp-deepseek")
             p.add_argument("--transcription", help="仅用于已逐块核对的转录，记录依据与范围")
-        if command in ("packet", "record", "audit"):
+        if command == "deepseek":
+            p.add_argument("--confirm-send", action="store_true", required=True)
+        if command in ("packet", "record", "audit", "deepseek"):
             p.add_argument("--version", help="绑定在工作目录下的版本目录名")
         if command == "audit":
             p.add_argument("directories", type=Path, nargs="+")
@@ -79,6 +82,9 @@ def main():
             case "packet":
                 packet(a.job, a.role, a.directory, a.version)
                 result = {"visible_only": str(a.directory / "input.json")}
+            case "deepseek":
+                send_deepseek(a.job, a.directory, a.version, confirmed=a.confirm_send)
+                result = {"receipt": str(a.directory / "receipt.json")}
             case "record":
                 record(a.job, a.directory, read(a.identity), a.version)
                 result = {"receipt": str(a.directory / "receipt.json")}
