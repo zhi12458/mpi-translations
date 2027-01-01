@@ -8,9 +8,30 @@ from pathlib import Path
 from comparison_fr import calibrate, pairs, polish_changes, polish_diff, reader_panel
 from feedback_fr import feedback
 from panel_fr import reconcile
-from review_fr import EXTRA, ROLES, audit, bind, packet, record, send_deepseek, with_back
+from review_fr import EXTRA, ROLES, audit, bind, enhanced, packet, record, send_deepseek, with_back
 from source_fr import analysis_units, digest, freeze, frozen, index, read
 from word_fr import export_docs, verify_docs
+
+
+def verify_production(job, version):
+    """Recompute the full role and feedback checks on the actual final version."""
+    if not enhanced(job):
+        raise ValueError("纯 C 不可标记为标准增强流程")
+    basis = read(job / "basis.json")
+    if not basis.get("paired_review") or not basis.get("edit_review") or basis.get("split_review"):
+        raise ValueError("标准流程须完成两人复审和逐项修改核验")
+    folder = job / version
+    early = [job / "records" / r for r in ("source", "source_check", "draft", "polish")]
+    final = [folder / r for r in ("bilingual", "ds_bilingual", "back", "ds_back",
+                                  "recheck", "second", "general", "informed")]
+    records = audit(job, early + final, version, require_all=True)
+    if any(r["identity"]["mode"] != "observed" for r in records):
+        raise ValueError("模拟记录不能用于正式译审")
+    checked = feedback(job, version, [folder / r for r in ("recheck", "back", "general", "informed")],
+                       read(folder / "comparison.json"), read(folder / "feedback-decisions.json"))
+    if not checked["feedback_clear"]:
+        raise ValueError("试读裁定尚未完成，暂停交付")
+    return {"sessions": len(records), "target_sha256": checked["target_sha256"]}
 
 
 def main():
@@ -24,7 +45,7 @@ def main():
         "bind": "job version translation", "packet": "job role directory",
         "deepseek": "job directory",
         "record": "job directory identity", "audit": "job", "export": "job version back folder",
-        "verify": "job version back folder",
+        "verify": "job version back folder", "verify-production": "job version",
         "reconcile": "job version",
         "feedback": "job version recheck back general informed comparison",
     }.items():
@@ -39,6 +60,7 @@ def main():
         if command in ("feedback", "reconcile"):
             p.add_argument("--decisions", type=Path, help="核对本轮意见的逐项裁定")
         if command == "freeze":
+            p.add_argument("--approval", type=Path, help="纯 C 须提供本次明确同意的记录")
             p.add_argument("--profile", choices=("c-omp-deepseek", "c"), default="c-omp-deepseek")
             p.add_argument("--transcription", help="仅用于已逐块核对的转录，记录依据与范围")
         if command == "deepseek":
@@ -71,7 +93,9 @@ def main():
             case "index":
                 result = index(a.original)
             case "freeze":
-                result = {"source_sha256": freeze(a.original, read(a.blocks), a.job, transcription=a.transcription, profile=a.profile), "profile": a.profile}
+                consent = read(a.approval) if a.approval else None
+                result = {"source_sha256": freeze(a.original, read(a.blocks), a.job,
+                          transcription=a.transcription, profile=a.profile, approval=consent), "profile": a.profile}
             case "analysis":
                 notes = read(a.job / "analysis.json")
                 analysis_units(frozen(a.job), notes)
@@ -93,12 +117,19 @@ def main():
             case "feedback":
                 result = feedback(a.job, a.version, [a.recheck, a.back, a.general, a.informed],
                                   read(a.comparison), read(a.decisions) if a.decisions else None)
+            case "verify-production":
+                result = verify_production(a.job, a.version)
             case "export" | "verify":
                 rows, target, sample = with_back(a.job, a.version, a.back)
+                production = None
+                if a.command == "verify" and enhanced(a.job) and not sample:
+                    production = verify_production(a.job, a.version)
                 action = export_docs if a.command == "export" else verify_docs
                 action(a.folder, rows, target, sample=sample)
                 result = {"target_sha256": target, "paragraphs": len(rows),
-                          "status": "模拟样例" if sample else "工作稿，尚需核实全部审校与签核"}
+                          "status": "模拟样例" if sample else "内部工作稿，不可作为完整译审交付"}
+                if production:
+                    result.update(production, status="译审记录与文件核验通过，仍需逐页检查及人工审定")
     except (KeyError, TypeError, AttributeError, ValueError, OSError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, ensure_ascii=False))

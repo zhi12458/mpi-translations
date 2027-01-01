@@ -267,6 +267,32 @@ def reviewer(root, folder, rows, model, effort, genre, audience):
     return isolated(folder / "gpt-score", "bilingual assessment", prompt, model, effort)
 
 
+def check_writing(root):
+    """Recheck the actual production chain before review and before handoff."""
+    ready(root)
+    validator(root, "review")
+    sessions = set()
+    for name in ("draft", "polish"):
+        folder = root / "codex" / name
+        if not (folder / "receipt.json").is_file():
+            raise ValueError(f"缺少独立 {name} 记录，暂停。变更流程须先取得本篇明确同意。")
+        record = load(folder / "receipt.json")
+        session = record.get("identity")
+        if (record.get("role") != "Japanese " + name or record.get("status") != "complete"
+                or record.get("provider") != "OpenAI via Codex CLI"
+                or not session or session in sessions or record.get("tool_calls") != []
+                or not record.get("requested_model") or not record.get("effort")
+                or record.get("reported_model") not in (None, record["requested_model"])
+                or record.get("prompt_sha256") != sha((folder / "prompt.txt").read_bytes())
+                or record.get("output_sha256") != sha((folder / "output.json").read_bytes())):
+            raise ValueError(f"初译或润色记录失效或会话重复：{name}")
+        sessions.add(session)
+    if not (root / "codex/polish/prompt.txt").read_bytes().endswith(
+            encode(load(root / "codex/draft/output.json"))):
+        raise ValueError("润色输入与初译不符")
+    return sessions
+
+
 def run_round(
     root,
     version,
@@ -280,6 +306,7 @@ def run_round(
     retry=False,
 ):
     check_rubric(root)
+    check_writing(root)
     folder = root / "versions" / version
     rows = load(folder / "target.json")
     old = load(root / "versions" / old_version / "target.json") if old_version else None

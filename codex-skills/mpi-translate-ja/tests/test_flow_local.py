@@ -363,6 +363,23 @@ class TestLocalFlow(unittest.TestCase):
             finish.export(self.root, "v1", reviewed=True)
         self.assertEqual(finish.export(self.root, "v1")["status"], "work")
 
+    def test_missing_polish_stops_before_review_calls(self):
+        rows = self.translate()
+        save(self.root / "versions/v1/target.json", rows)
+        (self.root / "codex/polish/receipt.json").unlink()
+        before = list((self.root / "calls").iterdir())
+        with self.assertRaisesRegex(ValueError, "polish"):
+            workflow.run_round(self.root, "v1", *OPTIONS)
+        self.assertCountEqual(before, list((self.root / "calls").iterdir()))
+
+    def test_reused_reader_session_stops_delivery(self):
+        self.read_edition("v1", self.review())
+        path = self.root / "versions/v1/gpt-dharma/receipt.json"
+        save(path, dict(load(path), identity="mock-draft"))
+        with self.assertRaisesRegex(ValueError, "会话"):
+            finish.export(self.root, "v1", reviewed=True)
+        self.assertFalse((self.root / "交付").exists())
+
     def test_two_paragraphs_partial_reference(self):
         self.read_edition("v1", self.review())
         self.check_delivery("v1", 6)

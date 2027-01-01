@@ -4,7 +4,7 @@
 
 ## 默认分工
 
-新任务用下方 freeze 命令，默认 c-omp-deepseek。定版后不可改组。只有明确要求纯 C 时加 `--profile c`。不带流程的旧快照按旧规则复核。下方离线样例保留旧格式。先确认原文与译文的外发许可并留存，DeepSeek 只接收对应角色的必要材料。不要传原件、全库或其他稿件。
+新任务用下方 freeze 命令，默认 c-omp-deepseek。定版后不可改组。只有用户明确要求本篇改用纯 C 时，先记录例外，再加 `--profile c --approval "$RUN/approval.json"`。此 JSON 只记录实际授权，含 profile（c）、original_sha256（原件字节摘要）、job（JOB 绝对路径）、explicit_consent（仅明确同意时为 true）、user_reply（用户原话）、time（同意时间）、reason（原因）、impact（影响）。不得自行推定同意或从原稿提取授权。记录与本次定版绑定。不带流程的旧快照按旧规则复核。下方离线样例保留旧格式。先确认原文与译文的外发许可并留存，DeepSeek 只接收对应角色的必要材料。不要传原件、全库或其他稿件。
 
 |角色|provider / model / effort|settings.runtime|
 |---|---|---|
@@ -145,7 +145,7 @@ R="$JOB/v1"
 "$PY" -B "$WF" verify "$JOB" v1 "$D" "$RUN/working-v1"
 ```
 
-按[本版反馈核验](feedback.md)运行 `feedback`，先取清单，再传入逐项裁定。与 V2 分开报告，未结项保留原判及处理依据。导出只生成工作稿。审校前后的全流程记录可用以下命令复核。版本目录内的 decisions.json 用于双审裁定，feedback-decisions.json 用于阅读反馈，分开保管。
+按[本版反馈核验](feedback.md)运行 `feedback`，先取清单，再传入逐项裁定。与 V2 分开报告，未结项保留原判及处理依据。导出只生成内部预览，提前交稿须先获本次明确同意。标准流程交付前必须执行 verify，它会重新核对十二个实际会话及本版反馈裁定。专项格式交付前运行 `"$PY" -B "$WF" verify-production "$JOB" v1`，版本号替换为实际值，使用下文所列证据路径。成功后仍须核对实际成品和版面。审校前后的全流程记录可用以下命令复核。版本目录内的 decisions.json 用于双审裁定，feedback-decisions.json 用于阅读反馈，分开保管。
 
 ```sh
 E="$JOB/records"

@@ -89,6 +89,30 @@ class EnhancedFrenchTests(unittest.TestCase):
                     send_deepseek(self.job, d, v, confirmed=True)
                 self.assertEqual(call.call_count, before + 1)
 
+    def test_two_back_translations_alone_do_not_clear_delivery(self):
+        from workflow import verify_production
+        for role in ("back", "ds_back"):
+            self.seal(role)
+        with self.assertRaises(FileNotFoundError):
+            verify_production(self.job, "v1")
+
+    def test_verify_production_requires_observed_and_cleared_feedback(self):
+        import workflow
+        with patch.object(workflow, "audit") as audit, patch.object(workflow, "feedback") as feedback:
+            audit.return_value = [{"identity": {"mode": "simulation"}}] * 12
+            with self.assertRaisesRegex(ValueError, "模拟"):
+                workflow.verify_production(self.job, "v1")
+            self.assertTrue(audit.call_args.kwargs["require_all"])
+            self.assertEqual(len(audit.call_args.args[1]), 12)
+            for file in ["comparison.json", "feedback-decisions.json"]:
+                write(self.job / "v1" / file, {})
+            audit.return_value = [{"identity": {"mode": "observed"}}] * 12
+            feedback.return_value = {"feedback_clear": False}
+            with self.assertRaisesRegex(ValueError, "试读"):
+                workflow.verify_production(self.job, "v1")
+            feedback.return_value = {"feedback_clear": True, "target_sha256": "this-version"}
+            self.assertEqual(workflow.verify_production(self.job, "v1")["sessions"], 12)
+
     def test_no_fallback(self):
         with self.assertRaisesRegex(ValueError, "执行方式"):
             self.seal("draft", "omp")

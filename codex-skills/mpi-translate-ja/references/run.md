@@ -96,7 +96,7 @@ test -e "$J" || "$PY" "$S/reader_outcomes.py" "$ROOT" "$version" --template > "$
 
 以上版号及目录替换为实际值。review_copies.py 生成带原生批注的 work/修订工作记录.docx 和两份按段列明版本的中文回译底稿。批注本供内部核查，阅读版不附批注。按 [word.md](word.md) 校对成品。本地核实全部材料后填写 work/conclusion.json，含 status、pending（待审事项数组）、comparison（旧稿对比数组）、layout、note，禁止省略尚未完成的验证。无旧稿时注明未比较。报告中明确实际页数、渲染器和验收范围。保留审校记录，不打包原始凭据与请求正文。
 
-超出额度时禁止转借。相同请求复用已完成的有效结果；确定失败并获准重试后对原命令附加 --retry。review/read 的 --only 可指定缺失的角色（back、gpt-back、bilingual、score 或 general、dharma）。已登记 reserved 的请求先查进程及响应，无证据不能标成功。中断不回退计数，也不自动为同一角色另开付费请求。遇到未完成的审校只能运行 finish.py 的 work 模式导出工作稿，列明缺项。
+超出额度时禁止转借。相同请求复用已完成的有效结果；确定失败并获准重试后对原命令附加 --retry。review/read 的 --only 可指定缺失的角色（back、gpt-back、bilingual、score 或 general、dharma）。已登记 reserved 的请求先查进程及响应，无证据不能标成功。中断不回退计数，也不自动为同一角色另开付费请求。遇到未完成的审校只能运行 finish.py 的 work 模式生成内部预览，列明缺项。交付未完成稿须先按 SKILL.md 取得本次明确同意。
 
 ## 已有译稿的下一轮
 

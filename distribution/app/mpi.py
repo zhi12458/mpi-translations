@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import shutil
+import subprocess
 import sys
 import uuid
 import zipfile
@@ -210,8 +211,109 @@ def send(project, task, role, prompt):
     packet = isolate / "input.txt"
     shutil.copyfile(doc, packet)
     result = run_file(role, packet, isolate / "output.txt", cwd=isolate)
+    result["task_source_sha256"] = json.loads((task / "source.json").read_bytes())["sha256"]
     save(isolate / "receipt.json", result)
     return {"review": str(isolate), "receipt_id": result["receipt_id"]}
+
+
+def check_process(task, kind, hashes):
+    """Recheck evidence before handoff. A format-only check is never a release."""
+    info = json.loads((task / "source.json").read_bytes())
+    hint = info["route_hint"]
+    if hint == "convert-ppt":
+        hint = "slides"
+    if kind != hint and (hint in ("map", "slides") or kind in ("map", "slides")):
+        raise ValueError("專項載體和交付流程不符")
+    build = task / "build"
+    manifest = build / "handoff.json"
+    if not manifest.is_file():
+        raise ValueError("缺少本版交付證據。暫停交付，變更流程須先取得明確同意。")
+    manifest_hash = digest(inside(manifest, task))
+    data = json.loads(manifest.read_bytes())
+    if (data.get("kind") != kind or data.get("source_sha256") != info["sha256"]
+            or data.get("files") != hashes):
+        raise ValueError("交付紀錄與本版原稿、流程或輸出檔不符")
+
+    def evidence(key):
+        item = data.get(key)
+        if not isinstance(item, dict) or not item.get("path"):
+            raise ValueError("缺少證據 " + key)
+        path = inside(task / item["path"], task)
+        if not path.stat().st_size or digest(path) != item.get("sha256"):
+            raise ValueError("證據為空或已更改 " + key)
+        return path
+
+    # Reuse the route's own validators, including the final manuscript binding.
+    target = evidence("target")
+    evidence("layout")
+    evidence("adjudication")
+    post_edit = kind == "article" and (target.parent / "post-edit-baseline.json").is_file()
+
+    def validate(tool, *args):
+        result = subprocess.run([sys.executable, "-I", "-X", "utf8", "-B", tool, *args],
+                                capture_output=True, timeout=120)
+        if result.returncode:
+            raise ValueError(tool.name + " 未通過，請先查明未完成項目")
+        return json.loads(result.stdout)
+
+    if kind == "article":
+        folder = target.parent
+        if target.name != "target.dj":
+            raise ValueError("請提供本次 T1-Codex target.dj")
+        scripts = T1 / "scripts"
+        if post_edit:
+            report = validate(scripts / "validate_post_translation_editing.py", folder)
+        else:
+            segmented = validate(scripts / "validate_semantic_segmentation.py", folder, "--stage", "review")
+            report = validate(scripts / "validate_reader_gate.py", folder)
+            if (segmented.get("status") != "PASS" or segmented["source_sha256"] != report["source_sha256"]
+                    or any(report["final_reader_actionable_findings"].values())):
+                raise ValueError("語義拆分、原文或最終雙讀者查核未通過")
+        key = "final_target_sha256" if post_edit else "target_sha256"
+        if report.get("status") != "PASS" or report.get(key) != digest(target):
+            raise ValueError("本版 T1-Codex 證據未通過")
+    else:
+        sessions = set()
+        paths = set()
+        for role in ("general", "dharma"):
+            path = evidence(role)
+            reader = data[role]
+            if (not reader.get("session") or reader["session"] in sessions or path in paths
+                    or reader.get("target_sha256") != digest(target)
+                    or reader.get("blockers") != 0 or reader.get("unresolved") != 0):
+                raise ValueError("兩位最終讀者須獨立且核對本版全文，無未結問題")
+            paths.add(path)
+            sessions.add(reader["session"])
+        if kind == "handout":
+            validate(SM / "scripts/reader_gate.py", "check", target, evidence("reader"),
+                     evidence("general"), evidence("dharma"))
+
+    if kind == "slides":
+        evidence("bilingual")
+    elif not post_edit:
+        required = ["bilingual_first", "regression"]
+        if kind in ("article", "map"):
+            required += ["source_analysis", "bilingual_second"]
+        seen = set()
+        for stage in required:
+            receipt = evidence(stage)
+            r = json.loads(receipt.read_bytes())
+            folder = receipt.parent
+            role = "source_analysis" if stage == "source_analysis" else "bilingual_review"
+            if (receipt.name != "receipt.json" or folder.parent != task / "review"
+                    or not r.get("receipt_id") or r["receipt_id"] in seen
+                    or r.get("task_source_sha256") != info["sha256"]
+                    or r.get("prompt_path") != str(folder / "input.txt")
+                    or r.get("output_path") != str(folder / "output.txt")
+                    or r.get("provider") != "deepseek" or r.get("role") != role
+                    or r.get("exit_code") != 0 or r.get("usage", {}).get("actual_model_invocations") != 1
+                    or r.get("prompt_sha256") != digest(inside(folder / "input.txt", task))
+                    or r.get("output_sha256") != digest(inside(folder / "output.txt", task))):
+                raise ValueError("獨立審校證據缺失、重複或不符 " + stage)
+            seen.add(r["receipt_id"])
+    if digest(manifest) != manifest_hash:
+        raise ValueError("交付檢查途中紀錄被替換")
+    return manifest_hash
 
 
 def main():
@@ -231,6 +333,7 @@ def main():
             cmd.add_argument("role", choices=["source_analysis", "bilingual_review"])
             cmd.add_argument("prompt", type=Path)
         if name == "outputs":
+            cmd.add_argument("--format-only", action="store_true", help="只作內部預覽，不得交付")
             cmd.add_argument("kind", choices=["article", "handout", "slides", "map"])
     a = parser.parse_args()
     project = a.project.resolve(strict=True)
@@ -270,8 +373,11 @@ def main():
         if a.kind == "handout":
             review = review_list(task)
             hashes[review.name] = digest(review)
-        save(task / "build/outputs.json", hashes)
-        return {"format_check_only": hashes, "output": str(task / "output")}
+        if a.format_only:
+            return {"format_check_only": hashes, "status": "內部預覽，不得交付"}
+        record = {"files": hashes, "handoff_sha256": check_process(task, a.kind, hashes)}
+        save(task / "build/outputs.json", record)
+        return {**record, "output": str(task / "output"), "status": "已核對所列證據，仍須完成專項及人工核查"}
     return {
         "consent": permitted(project),
         "scope": current,

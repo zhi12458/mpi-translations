@@ -10,6 +10,7 @@ from prepare import task_mode
 from stages import checked_target, topic, validate_review
 from workflow import (
     checked_score,
+    check_writing,
     comparison_input,
     difference_rows,
     score_evidence,
@@ -218,7 +219,14 @@ def export(root, version, reviewed=False, destination=None, *, bilingual_page_br
     checked_target(root, rows)
     if reviewed:
         s = checked_score(root, version, rows)
+        sessions = check_writing(root)
         check_reviews(root, folder, rows, readers=True, previous=s["previous_version"])
+        for role in ("gpt-back", "gpt-score", "gpt-compare", "gpt-dharma"):
+            get_raw(folder / role)
+            session = load(folder / role / "receipt.json").get("identity")
+            if not session or session in sessions:
+                raise ValueError("独立译审会话缺失或复用 " + role)
+            sessions.add(session)
         if (folder / "review-goals.json").exists():
             from revision_check import meets_requirements, verify
 

@@ -98,7 +98,18 @@ class PointWorkflow(unittest.TestCase):
         p = Path(tmp.name)
         sample = setup(p)
         job = p/"fresh"
-        source = freeze(p/"窗边听雨.txt",read(p/"blocks.json"),job,profile=profile)
+        original = p / "窗边听雨.txt"
+        approval = None
+        if profile == "c":
+            approval = dict(profile="c", original_sha256=digest(original.read_bytes()),
+                            job=str(job.resolve()), user_reply="本篇只用纯 C", time="test",
+                            reason="用户指定", impact="没有 DeepSeek 复核", explicit_consent=True)
+            for bad in (None, dict(approval, explicit_consent=False), dict(approval, job="elsewhere"),
+                        dict(approval, original_sha256="changed"), dict(approval, user_reply="")):
+                with self.assertRaisesRegex(ValueError, "明确同意"):
+                    freeze(original, read(p/"blocks.json"), job, profile=profile, approval=bad)
+                self.assertFalse(job.exists())
+        source = freeze(original,read(p/"blocks.json"),job,profile=profile,approval=approval)
         notes = dict(read(sample/"analysis.json"),source_sha256=source)
         write(job/"analysis.json",notes)
         b = dict(read(sample/"basis.json"), paired_review=True, edit_review=True,

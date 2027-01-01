@@ -49,6 +49,8 @@ class InstallationTest(unittest.TestCase):
                 self.assertIn(str(v1 / REL).encode(), original)
                 self.assertIn("默认按 C＋OMP＋DeepSeek".encode(), original)
                 text = original.decode()
+                self.assertIn("未同意则暂停", text)
+                self.assertIn("流程與例外同意", (v1 / REL / "SKILL.md").read_text(encoding="utf-8"))
                 self.assertIn("OMP 仅用于 DeepSeek", text)
                 self.assertIn("由 Codex 直接调用", text)
                 self.assertEqual((v1 / REL / "scripts/mpi_deepseek.py").read_bytes(),

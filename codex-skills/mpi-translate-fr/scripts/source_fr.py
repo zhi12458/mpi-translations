@@ -110,7 +110,7 @@ def validate_index(blocks):
             raise ValueError(f"{code} 请核查原文、类型和字段")
 
 
-def freeze(original, blocks, folder, *, transcription=None, profile=None):
+def freeze(original, blocks, folder, *, transcription=None, profile=None, approval=None):
     validate_index(blocks)
     raw = original.read_bytes()
     if transcription is None:
@@ -121,6 +121,16 @@ def freeze(original, blocks, folder, *, transcription=None, profile=None):
         raise ValueError("请记录转录核对方式和范围")
     snapshot = dict(file="original" + original.suffix, original_sha256=digest(raw),
                     blocks=blocks, transcription=transcription)
+    if profile == "c":
+        if (not isinstance(approval, dict) or approval.get("profile") != "c"
+                or approval.get("original_sha256") != snapshot["original_sha256"]
+                or approval.get("job") != str(folder.resolve())
+                or approval.get("explicit_consent") is not True
+                or not all(present(approval.get(k)) for k in ("user_reply", "time", "reason", "impact"))):
+            raise ValueError("改用纯 C 须先取得本篇明确同意并提供与原稿和任务匹配的记录")
+        snapshot["approval"] = approval
+    elif approval is not None or profile not in (None, "c-omp-deepseek"):
+        raise ValueError("流程与例外记录不匹配")
     if profile is not None:
         snapshot["profile"] = profile
     folder.mkdir(parents=True, exist_ok=False)

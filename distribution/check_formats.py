@@ -207,7 +207,7 @@ for kind, f in [
         slide(second, [zh, en])
     if kind == "map":
         xmap(first, en)
-    checks[kind] = cli("outputs", task, kind)
+    checks[kind] = cli("outputs", task, kind, "--format-only")
     assert (
         hashlib.sha256(src.read_bytes()).digest()
         == hashlib.sha256((task / "source" / src.name).read_bytes()).digest()
