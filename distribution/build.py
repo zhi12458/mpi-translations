@@ -104,7 +104,7 @@ def build(mpi, strategy, out, channel=None):
             raise ValueError("Invalid channel")
         updater = updater.replace(b"@EN_CHANNEL@", channel.encode())
     files["mpi_update.py"] = updater
-    files["flow.json"] = b'{"sequence":3}'
+    files["flow.json"] = b'{"sequence":4}'
     for name, data in files.items():
         if re.search(
             rb"(/Users/[^/\s]+/|sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY)",

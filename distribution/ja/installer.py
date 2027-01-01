@@ -14,7 +14,7 @@ import tempfile
 import venv
 import zipfile
 
-FLOW = 4
+FLOW = 5
 NAME = "mpi-translate-ja"
 REL = Path("codex-skills") / NAME
 PY = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")

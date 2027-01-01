@@ -11,7 +11,7 @@ import sys
 import tempfile
 import venv
 
-FLOW = 5
+FLOW = 6
 NAME = "mpi-translate-fr"
 REL = Path("codex-skills") / NAME
 SOURCE = Path(__file__).resolve().parent / REL
