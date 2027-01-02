@@ -27,7 +27,7 @@
 **供 Codex 执行**
 
 1. 检查 Git 和 Python 3.12（含 venv、pip）。优先用现有工具或 Codex 自带解释器，缺少时用官方来源或系统包管理器补齐，不替换系统默认 Python。使用能运行本地命令的 Codex 客户端。
-2. 在全新临时目录用 HTTPS 按原始字节下载 [install_fr.py](https://raw.githubusercontent.com/zhi12458/mpi-translations/main/install_fr.py)，核对 SHA-256 为 `b2d6ddb0b03d4870543c6e13ba497233c40f172e873747036a1951d531d10968`。不符则停止，刷新主分支说明核实版本。用 Python 3.12 运行 `-I -X utf8 -B install_fr.py --configure`。安装器会从公开主分支稀疏下载法语目录，校验两份资料，建立虚拟环境，运行回归测试及离线演练。无需子模块，无需克隆书稿和译稿。
+2. 在全新临时目录用 HTTPS 按原始字节下载 [install_fr.py](https://raw.githubusercontent.com/zhi12458/mpi-translations/main/install_fr.py)，核对 SHA-256 为 `76c75a7518066f00e4ddbfcd0455fdedd51c46f9dc7401b06fa595f7cd2bc7cb`。不符则停止，刷新主分支说明核实版本。用 Python 3.12 运行 `-I -X utf8 -B install_fr.py --configure`。安装器会从公开主分支稀疏下载法语目录，校验两份资料，建立虚拟环境，运行回归测试及离线演练。无需子模块，无需克隆书稿和译稿。
 3. 从输出定位“交付样例”。用可用的 Word 或 LibreOffice 渲染三稿，逐页核对中文、法语重音、页眉、分页和编号。缺字按[字体检查](codex-skills/mpi-translate-fr/references/word.md)处理。无渲染器时先尝试 Codex 自带工具，仍不可用须明确报告。核对会话是否支持不继承历史的独立角色，不能把 CLI 参数探测当成真实译审通过。
 4. 默认检查 OMP 功能，沿用兼容版本。未找到时按系统和架构下载 Oh My Pi 官方最新稳定版，核对 SHA-256 后安装在用户目录 `.mpi-fr/bin`。不固定 OMP、GPT 版本或推理强度。GPT 只核对 Codex 的登录和模型权限，OMP 只用于 DeepSeek，无需 OpenAI 登录或授权。DeepSeek 凭据保留在本机。已有 DEEPSEEK_API_KEY 或法语组系统凭据时自动沿用。缺少时在本机密码框输入 DeepSeek API Key，保存到 macOS 钥匙串或 Windows 凭据管理器。可自行购买或联系多语言中心申请。不要发到聊天或写入命令。取消后保留安装，下次需要时再设置。后台自动升级不弹窗。明确要求纯 C 时去掉 `--configure` 并加 `--without-omp`。安装和离线演练不发送稿件，也不调用付费模型。
 5. 告知用户新开对话使用 `$mpi-translate-fr`。若暂未发现，重启 Codex 后查看用户目录下的 `.agents/skills/mpi-translate-fr/SKILL.md`。与另一来源的同名技能冲突时保留原件，并报告位置。

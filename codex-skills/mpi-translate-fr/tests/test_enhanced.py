@@ -31,6 +31,20 @@ class EnhancedFrenchTests(unittest.TestCase):
             bind(self.job, v, self.translation)
         self.ids = version_data(self.job, "v1")["scope"]["paragraphs"]
 
+    def test_only_polish_gets_style_instructions(self):
+        rules = (Path(__file__).parents[1] / "references/polish.md").read_text(encoding="utf-8")
+        self.assertEqual([line[:3] for line in rules.splitlines() if line.startswith("R")],
+                         ["R01", "R02", "R03", "R04", "R07", "R08", "R09", "R10"])
+        for role, version in (("draft", None), ("polish", "draft"), ("bilingual", "v1"),
+                              ("back", "v1"), ("recheck", "v1")):
+            path = self.job / role / "packet"
+            packet(self.job, role, path, version)
+            extra = path / "polish.md"
+            self.assertEqual(extra.exists(), role == "polish")
+            if extra.exists():
+                self.assertEqual(extra.read_text(encoding="utf-8"), rules)
+            self.assertNotIn("R01 ", (path / "input.json").read_text(encoding="utf-8"))
+
     def seal(self, name, runtime=None):
         path = self.job / "v1" / name
         role = "recheck" if name == "second" else name

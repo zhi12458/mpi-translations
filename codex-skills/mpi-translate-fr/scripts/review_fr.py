@@ -152,6 +152,9 @@ def packet(job, role, directory, version=None):
     directory.mkdir(parents=True, exist_ok=False)
     write(directory / "input.json", visible)
     write(directory / "binding.json", binding)
+    if role == "polish":
+        rules = Path(__file__).resolve().parents[1] / "references" / "polish.md"
+        (directory / "polish.md").write_bytes(rules.read_bytes())
 
 
 def send_deepseek(job, directory, version=None, *, confirmed=False):
