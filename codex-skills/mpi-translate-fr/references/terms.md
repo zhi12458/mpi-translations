@@ -6,7 +6,7 @@
 PYTHON="${PY:-python3.12}"
 TERMS=codex-skills/mpi-translate-fr/scripts/terms.py
 V3="codex-skills/mpi-translate-fr/assets/静心学堂中法术语库-V3.xlsx"
-HASH=b8b3eac62ade9b593c90b3d62cf15b290a4e6fa06fff017d41d926d694b61e8a
+HASH=f2a56aab035db159588cbd88231b3d0cb280a9ec82fcbb5f37c61151e2e52a72
 "$PYTHON" "$TERMS" --workbook "$V3" --sha256 "$HASH"
 "$PYTHON" "$TERMS" --workbook "$V3" --sha256 "$HASH" \
   --term 同喜班 --domain handbook --context '学员手册所列的班级'
@@ -14,7 +14,7 @@ HASH=b8b3eac62ade9b593c90b3d62cf15b290a4e6fa06fff017d41d926d694b61e8a
   --term 行 --domain dharma --context '此处须区分行动和心行'
 ```
 
-第一条查询仅输出版本和统计。这份 V3 有 4,015 行、3,177 种中文词目或题名，其中 164 种对应多种法语写法，含冠词、大小写及词义差异。省略 `--sha256` 可核对新版文件的实际摘要。译审时使用该轮确认的版本，摘要不符时先核实变更来源及受影响的译名。
+第一条查询仅输出版本和统计。这份 V3 有 4,017 行、3,179 种中文词目或题名，其中 164 种对应多种法语写法，含冠词、大小写及词义差异。省略 `--sha256` 可核对新版文件的实际摘要。译审时使用该轮确认的版本，摘要不符时先核实变更来源及受影响的译名。
 
 ## 根据中文语境选表
 

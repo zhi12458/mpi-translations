@@ -15,7 +15,7 @@ from scoring import MANUAL_SHA256
 from terms import load_glossary, lookup
 
 SK = Path(__file__).resolve().parents[1]
-GLOSSARY_SHA256 = "b8b3eac62ade9b593c90b3d62cf15b290a4e6fa06fff017d41d926d694b61e8a"
+GLOSSARY_SHA256 = "f2a56aab035db159588cbd88231b3d0cb280a9ec82fcbb5f37c61151e2e52a72"
 
 
 def assets(root):
@@ -23,7 +23,7 @@ def assets(root):
     if hashlib.sha256(manual.read_bytes()).hexdigest() != MANUAL_SHA256:
         raise ValueError("V2 标准 PDF 摘要不符")
     glossary = load_glossary(root / "静心学堂中法术语库-V3.xlsx", GLOSSARY_SHA256)
-    if (len(glossary.by_term) != 3177 or glossary.summary()["rows"] != 4015
+    if (len(glossary.by_term) != 3179 or glossary.summary()["rows"] != 4017
             or lookup(glossary, "同喜班", "handbook")["status"] != "candidate"
             or lookup(glossary, "行", "dharma")["status"] != "human_review"):
         raise ValueError("V3 术语库数量或查询结果异常")
